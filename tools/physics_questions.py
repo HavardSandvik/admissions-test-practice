@@ -72,14 +72,14 @@ def txt(id, sub, q, options, answer, why, solution, kind="concept", diff=2):
                    solution=solution, kind=kind, diff=diff))
 
 # ------------------------------------------------------------------ simple SVG graphs
-def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, dashed=()):
+def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, dashed=(), labels=(), points=()):
     """segments: list of polylines [(x,y),...] in data units. Returns inline SVG."""
     L, B, R, T = 52, 40, 16, 14
     pw, ph = w - L - R, h - B - T
     X = lambda x: L + pw * x / xmax
     Y = lambda y: T + ph * (1 - y / ymax)
     desc = "; ".join(" → ".join(f"({x:g}, {y:g})" for x, y in seg) for seg in segments)
-    out = [f'<svg class="fig" viewBox="0 0 {w} {h}" role="img" aria-label="{ylabel} against {xlabel}">',
+    out = [f'<svg class="fig" viewBox="0 0 {w} {h}" style="max-width:{w}px" role="img" aria-label="{ylabel} against {xlabel}">',
            f'<desc>Graph of {ylabel} (y) against {xlabel} (x), straight lines joining: {desc}</desc>',
            f'<line x1="{L}" y1="{T+ph}" x2="{L+pw}" y2="{T+ph}" class="ax"/>',
            f'<line x1="{L}" y1="{T}" x2="{L}" y2="{T+ph}" class="ax"/>']
@@ -95,6 +95,10 @@ def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, da
         pts = " ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in seg)
         cls = "ln dash" if k in dashed else "ln"
         out.append(f'<polyline points="{pts}" class="{cls}"/>')
+    for x, y, t in labels:
+        out.append(f'<text x="{X(x):.1f}" y="{Y(y):.1f}" class="lb" text-anchor="middle">{t}</text>')
+    for x, y in points:
+        out.append(f'<path d="M{X(x)-4:.1f},{Y(y)-4:.1f} L{X(x)+4:.1f},{Y(y)+4:.1f} M{X(x)-4:.1f},{Y(y)+4:.1f} L{X(x)+4:.1f},{Y(y)-4:.1f}" class="pt"/>')
     out.append(f'<text x="{L+pw/2:.1f}" y="{h-4}" class="lb" text-anchor="middle">{xlabel}</text>')
     out.append(f'<text x="12" y="{T+ph/2:.1f}" class="lb" text-anchor="middle" transform="rotate(-90 12 {T+ph/2:.1f})">{ylabel}</text>')
     out.append("</svg>")
@@ -246,10 +250,12 @@ num("P34-306", S, r"A car moving with uniform acceleration travels \(30\text{ m}
     r"With \(s = ut + \tfrac12 at^2\): first interval \(2u + 2a = 30\); both intervals \(4u + 8a = 80\). Solving gives \(u = 10\text{ m s}^{-1}\), \(a = 5.0\text{ m s}^{-2}\). (Quick method: successive equal intervals differ by \(aT^2\), so \(20 = a \times 2.0^2\).)", diff=3)
 u0 = 15 - a; assert abs(2 * u0 + 2 * a - 30) < 1e-9 and abs(4 * u0 + 8 * a - 80) < 1e-9
 
-num("P34-307", S, r"In an experiment to measure \(g\), a ball is dropped from rest from different heights \(h\), and the fall time \(t\) is measured. A graph of \(h\) against \(t^2\) is a straight line through the origin with gradient \(4.85\text{ m s}^{-2}\). What value of \(g\) does this give?",
-    [2.43, 4.85, 9.70, 19.4], 2 * 4.85, 3, U["ms2"],
-    ["halved the gradient", "took the gradient to equal g", None, "multiplied by 4 instead of 2"],
-    r"\(h = \tfrac12 g t^2\), so a graph of \(h\) against \(t^2\) has gradient \(g/2\). Hence \(g = 2 \times 4.85 = 9.70\text{ m s}^{-2}\).", kind="practical", diff=2)
+hg = graph([[(0, 0), (0.5, 2.4)]], "t² / s²", "h / m", 0.55, 2.8, [0, 0.1, 0.2, 0.3, 0.4, 0.5], [0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8],
+           points=[(0.1, 0.50), (0.2, 0.94), (0.3, 1.46), (0.4, 1.90), (0.5, 2.41)])
+num("P34-307", S, r"In an experiment to measure \(g\), a ball is dropped from rest from different heights \(h\) and its fall time \(t\) is measured. The graph shows \(h\) against \(t^2\) with a line of best fit.<br>" + hg + "<br>What value of \\(g\\) do these results give?",
+    [2.4, 4.8, 9.6, 19.2], 2 * (2.4 / 0.5), 2, U["ms2"],
+    ["read h at the last point instead of finding the gradient", "took the gradient to equal g", None, "multiplied the gradient by 4 instead of 2"],
+    r"\(h = \tfrac12 g t^2\), so a graph of \(h\) against \(t^2\) has gradient \(g/2\). Gradient \(= 2.4 / 0.50 = 4.8\text{ m s}^{-2}\), so \(g = 9.6\text{ m s}^{-2}\).", kind="practical", diff=2)
 
 at = graph([[(0, 0), (6, 4)]], "time / s", "acceleration / m s⁻²", 7, 5, [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5])
 num("P34-308", S, r"An object moving in a straight line has velocity \(2.0\text{ m s}^{-1}\) at \(t = 0\). The graph shows how its acceleration then varies with time.<br>" + at + r"<br>What is its velocity at \(t = 6.0\text{ s}\)?",
@@ -513,7 +519,9 @@ num("P34-903", S, r"A spring of stiffness \(200\text{ N m}^{-1}\) is stretched b
     [None, "left out the ½", "used ½kx without squaring", "used kx (that's the force)"],
     r"\(E = \tfrac12 F\Delta L = \tfrac12 k \Delta L^2 = \tfrac12 \times 200 \times 0.15^2 = 2.25\text{ J}\).", diff=1)
 
-txt("P34-904", S, "A rubber band is stretched and then gradually unloaded. Its force–extension graph for unloading lies below the graph for loading. What does the area between the two curves represent?",
+loop = graph([[(x / 40, 6 * (x / 40) ** 0.6 + 2 * (x / 40) ** 3) for x in range(0, 41)], [(x / 40, 8 * (x / 40) ** 2.4) for x in range(40, -1, -1)]], "extension", "force", 1.15, 9, [], [],
+             labels=[(0.36, 6.0, "loading ↗"), (0.86, 1.7, "↙ unloading")])
+txt("P34-904", S, "A rubber band is stretched and then gradually unloaded. The graph shows force against extension for loading and unloading.<br>" + loop + "<br>What does the area between the two curves represent?",
     ["the elastic strain energy stored when fully stretched", "the work done on the band during loading", "the energy dissipated as internal energy (heat) in one loading–unloading cycle", "the energy returned by the band when it is unloaded"], "C",
     ["that's the area under the loading curve up to that point", "that's the whole area under the loading curve", None, "that's the area under the unloading curve"],
     r"Area under loading \(=\) work done on the band; area under unloading \(=\) work done by the band. The difference is the energy that heats the band (hysteresis).", kind="graph", diff=3)
@@ -631,7 +639,7 @@ num("P34-212", S, r"A non-uniform rod \(1.2\text{ m}\) long rests horizontally o
     r"Weight \(= 30 + 50 = 80\text{ N}\). Moments about the left end: \(80x = 50 \times 1.2\), so \(x = 0.75\text{ m}\). The centre of mass is nearer the support that pushes harder.", diff=2)
 
 x = 200 * 1.0 / 500
-num("P34-213", S, r"A uniform plank \(4.0\text{ m}\) long and of weight \(200\text{ N}\) rests on two supports, each \(1.0\text{ m}\) from an end. A person of weight \(500\text{ N}\) walks out along the overhanging part. How far beyond the support can the person go before the plank starts to tip?",
+num("P34-213", S, r"A uniform plank \(4.0\text{ m}\) long and of weight \(200\text{ N}\) rests on two supports, each \(1.0\text{ m}\) from an end. A person of weight \(500\text{ N}\) walks out along the overhanging part. What is the largest distance \(x\) beyond the support that the person can reach before the plank starts to tip?",
     [0.40, 0.80, 1.0, 2.5], x, 2, U["m"],
     [None, "took the plank's weight to act 2.0 m from the support", "assumed the plank never tips before the end", "inverted the ratio of the weights"],
     r"At the point of tipping the other support carries no force, so take moments about the near support. The plank's weight acts \(1.0\text{ m}\) on the other side: \(500x = 200 \times 1.0\), so \(x = 0.40\text{ m}\).", diff=3)
@@ -785,7 +793,7 @@ num("P34-814", S, r"A \(1500\text{ kg}\) car travelling at \(30\text{ m s}^{-1}\
     r"\(E_k = \tfrac12 (1500)(30)^2 = 6.75 \times 10^5\text{ J}\). 40% of this is \(2.70 \times 10^5\text{ J}\).", diff=2)
 
 S = "3.4.2.1"
-ss2 = graph([[(0, 0), (1.5, 300), (2.5, 360), (4, 395), (5, 400), (6, 390), (7, 350)]], "strain / 10⁻³", "stress / MPa", 7.5, 450, [0, 1, 2, 3, 4, 5, 6, 7], [0, 100, 200, 300, 400])
+ss2 = graph([[(0, 0), (1.5, 300)] + [(1.5 + 3.5 * k / 20, 300 + 100 * math.sin(math.pi / 2 * k / 20)) for k in range(1, 21)] + [(5 + 2 * k / 10, 400 - 50 * (k / 10) ** 2) for k in range(1, 11)]], "strain / 10⁻³", "stress / MPa", 7.5, 450, [0, 1, 2, 3, 4, 5, 6, 7], [0, 100, 200, 300, 400])
 txt("P34-911", S, "The graph shows the stress–strain curve for a metal wire stretched until it breaks.<br>" + ss2 + "<br>Which row is correct?",
     ["limit of proportionality 300 MPa; ultimate tensile stress 400 MPa; breaking stress 350 MPa",
      "limit of proportionality 400 MPa; ultimate tensile stress 350 MPa; breaking stress 300 MPa",
@@ -794,7 +802,9 @@ txt("P34-911", S, "The graph shows the stress–strain curve for a metal wire st
     [None, "mixed up all three", "swapped the maximum stress and the stress at fracture", "the straight-line region ends at 300 MPa"],
     "The limit of proportionality is where the straight line ends (300 MPa). The ultimate tensile stress is the maximum stress the material can take (400 MPa). The breaking stress is the stress at which it fractures (350 MPa).", kind="graph", diff=2)
 
-txt("P34-912", S, "Material X has a stress–strain graph that is a straight line all the way to fracture. Material Y's graph is straight at first, then curves and continues to a much larger strain before fracture. Which is correct?",
+xy = graph([[(0, 0), (2.0, 300)], [(0, 0), (1.5, 180), (3, 230), (5, 255), (7, 265), (8, 260)]], "strain", "stress", 8.8, 340, [], [],
+           labels=[(1.75, 318, "X"), (8.25, 284, "Y")], points=[(2.0, 300), (8.0, 260)])
+txt("P34-912", S, "The graph shows stress–strain curves for materials X and Y, each up to the point where it fractures (×).<br>" + xy + "<br>Which is correct?",
     ["X is ductile and Y is brittle.", "X is brittle and Y is ductile.", "Both are brittle, as both fracture.", "X is stiffer than Y, because its graph is straight."], "B",
     ["swapped: plastic deformation before fracture means ductile", None, "ductile materials also fracture eventually", "stiffness depends on the gradient, not on whether the line is straight"],
     "X fractures with no plastic deformation: brittle. Y deforms plastically (the curved region) before breaking: ductile.", kind="concept", diff=1)
@@ -823,11 +833,13 @@ txt("P34-1012", S, r"A steel wire and a brass wire with the same length and cros
     r"Both carry the same tension, so \(\Delta L \propto 1/E\). Brass stretches twice as much as steel: \(2.0\text{ mm}\) and \(1.0\text{ mm}\).", diff=3)
 assert 2.0 + 1.0 == 3.0
 
-grad = 2.5e-5; E = 2.0 / (4.0e-7 * grad)
-num("P34-1013", S, r"In the Young modulus practical, a graph of extension (in m) against load (in N) is a straight line with gradient \(2.5 \times 10^{-5}\text{ m N}^{-1}\). The wire is \(2.0\text{ m}\) long with cross-sectional area \(4.0 \times 10^{-7}\text{ m}^2\). What is the Young modulus?",
+grad = 1.0e-3 / 40; E = 2.0 / (4.0e-7 * grad)
+eg = graph([[(0, 0), (40, 1.0)]], "load / N", "extension / mm", 44, 1.2, [0, 10, 20, 30, 40], [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2],
+           points=[(10, 0.26), (20, 0.49), (30, 0.76), (40, 1.0)])
+num("P34-1013", S, r"In the Young modulus practical, a wire \(2.0\text{ m}\) long with cross-sectional area \(4.0 \times 10^{-7}\text{ m}^2\) is loaded. The graph shows its extension against load.<br>" + eg + "<br>What is the Young modulus of the wire?",
     [1.0e11, 2.0e11, 4.0e11, 2.0e14], E, 2, U["Pa"],
-    ["forgot to multiply by the length", None, "used L² instead of L", "treated the gradient as mm N⁻¹"],
-    r"\(\Delta L = \dfrac{L}{EA}F\), so gradient \(= \dfrac{L}{EA}\) and \(E = \dfrac{L}{A \times \text{gradient}} = \dfrac{2.0}{(4.0 \times 10^{-7})(2.5 \times 10^{-5})} = 2.0 \times 10^{11}\text{ Pa}\).", kind="practical", diff=3)
+    ["forgot to multiply by the length", None, "used L² instead of L", "left the extension in mm"],
+    r"\(\Delta L = \dfrac{L}{EA}F\), so gradient \(= \dfrac{L}{EA}\). From the graph, gradient \(= \dfrac{1.0 \times 10^{-3}}{40} = 2.5 \times 10^{-5}\text{ m N}^{-1}\). \(E = \dfrac{2.0}{(4.0 \times 10^{-7})(2.5 \times 10^{-5})} = 2.0 \times 10^{11}\text{ Pa}\).", kind="practical", diff=3)
 assert abs(4.0 / (4.0e-7 * grad) - 4.0e11) < 1e6
 
 Fmax = 5.0e8 * pi * (0.20e-3) ** 2
@@ -850,6 +862,67 @@ for q in PQ:
         for k in ("options", "why"):
             q[k][t], q[k][a] = q[k][a], q[k][t]
         q["answer"] = t
+
+
+# ------------------------------------------------------------------ diagrams (as AQA would draw them)
+import diagrams as D
+FIGS = {  # id: (text before which the diagram goes, svg)
+    "P34-103": (" What is", D.slope(30, "", rope=True, weight="weight = 50 N", desc="Box of weight 50 N held at rest on a smooth slope at 30° to the horizontal by a rope parallel to the slope, tied to a post at the top")),
+    "P34-106": (" What is", D.lamp(10, "2.0 kg", desc="Lamp of mass 2.0 kg hanging from the midpoint of a wire; each half of the wire is at 10° to the horizontal")),
+    "P34-112": (" What is", D.two_strings(30, 60, "20 N", desc="20 N weight hanging from two strings, at 30° and 60° to the horizontal")),
+    "P34-202": (" What vertical", D.beam(4.0, "4.0 m", supports=[(0.8, "pivot")], loads=[(0, "F", "down")], weight=(2.0, "200 N"),
+                dims=[(0, 0.8, "0.80 m", 0), (0, 4.0, "4.0 m", 1)], desc="Uniform 4.0 m beam of weight 200 N on a pivot 0.80 m from the left end; force F at the left end")),
+    "P34-203": (" What force", D.spanner("0.25 m", "F", 30, desc="Spanner on a nut; force F applied 0.25 m from the nut at 30° to the spanner")),
+    "P34-206": (" What is", D.beam(20, "20 m", supports=[(0, "s"), (20, "s")], loads=[(5, "4.0 × 10⁴ N", "down")], weight=(10, "1.0 × 10⁵ N"),
+                dims=[(0, 5, "5.0 m", 0), (0, 20, "20 m", 1)], desc="Uniform bridge 20 m long, weight 1.0 × 10⁵ N, on supports at each end; lorry of weight 4.0 × 10⁴ N at 5.0 m from the left support")),
+    "P34-208": (" What upward", D.wheelbarrow("600 N", "F", "0.40 m", "1.2 m", desc="Wheelbarrow: load 600 N acting 0.40 m horizontally from the wheel axle; upward force F at the handles 1.2 m from the axle")),
+    "P34-211": (" What is", D.hinged_beam("2.0 m", "120 N", "80 N", 30, desc="Uniform beam 2.0 m long, weight 120 N, hinged to a wall, held horizontal by a cable from its far end at 30° to the beam; 80 N load at the far end")),
+    "P34-212": (" How far", D.beam(1.2, "1.2 m", loads=[(0, "30 N", "up"), (1.2, "50 N", "up")], dims=[(0, 1.2, "1.2 m", 0)],
+                desc="Non-uniform rod 1.2 m long; upward support forces 30 N at the left end and 50 N at the right end")),
+    "P34-213": (" What is the largest", D.beam(4.0, "4.0 m", supports=[(1.0, "p"), (3.0, "p")], loads=[(3.75, "500 N", "down")], weight=(2.0, "200 N"),
+                dims=[(0, 1.0, "1.0 m", 0), (3.0, 4.0, "1.0 m", 0), (3.0, 3.75, "x", 1)], desc="Uniform plank 4.0 m long, weight 200 N, on supports 1.0 m from each end; person of weight 500 N at distance x beyond the right support (not to scale)")),
+    "P34-207": (" The block topples", D.topple(desc="Tall uniform block standing on a board that is tilted at angle θ")),
+    "P34-503": (" What is", D.blocks("3.0 kg", "2.0 kg", "15 N", desc="Blocks of 3.0 kg and 2.0 kg side by side on a smooth surface; 15 N pushes the 3.0 kg block")),
+    "P34-504": (" What is", D.pulley("3.0 kg", "1.0 kg", desc="3.0 kg and 1.0 kg masses on either side of a string over a frictionless pulley")),
+    "P34-511": (" What is", D.slope(20, "5.0 kg", forces=[("up", "40 N"), ("down", "6.0 N")], desc="5.0 kg box on a slope at 20°; 40 N pulls it up the slope; friction 6.0 N acts down the slope")),
+    "P34-512": (" What is", D.truck("2000 kg", "500 kg", "3000 N", "400 N", "100 N", desc="2000 kg truck towing a 500 kg trailer by a tow bar; driving force 3000 N forwards")),
+    "P34-401": (" Ignoring", D.table("1.25 m", "3.0 m s⁻¹", desc="Ball leaving a horizontal table 1.25 m high at 3.0 m/s")),
+    "P34-408": (" Ignoring", D.cliff("45 m", "u", "60 m", desc="Stone thrown horizontally at speed u from a cliff 45 m high, landing 60 m from the foot of the cliff")),
+    "P34-413": (" At what", D.cliff("5.0 m", "8.0 m s⁻¹", None, theta=True, desc="Stone thrown horizontally at 8.0 m/s from 5.0 m; θ is the angle below the horizontal at impact")),
+    "P34-701": (" How much", D.sledge("50 N", 30, desc="Sledge pulled by a rope at 30° above the horizontal with tension 50 N")),
+    "P34-902": (" What is", D.springs_series("k", "6.0 N", desc="One spring with a 6.0 N load, and two identical springs joined end to end with the same 6.0 N load")),
+    "P34-913": (" Compared", D.springs_parallel("W", desc="One spring holding load W, and two identical springs side by side holding the same load W")),
+    "P34-1012": (" The Young", D.wires_joined("load", desc="Steel wire above a brass wire, joined end to end, with a load hanging at the bottom")),
+}
+def _fit(q, before, fig):
+    i = q.rfind(before)
+    assert i > 0, before
+    return q[:i] + "<br>" + fig + "<br>" + q[i + 1:]
+for q in PQ:
+    if q["id"] in FIGS:
+        b, fig = FIGS[q["id"]]
+        q["q"] = _fit(q["q"], b, fig)
+
+# P34-312: AQA would give four sketch graphs as the options.
+B = [[(0, 0), (0.2, -0.8)], [(0.2, 0.6), (0.5, -0.6)], [(0.5, 0.4), (0.7, -0.4)], [(0.7, 0.25), (0.825, -0.25)]]
+B_join = [[(0.2, -0.8), (0.2, 0.6)], [(0.5, -0.6), (0.5, 0.4)], [(0.7, -0.4), (0.7, 0.25)]]
+optB = D.mini_graph(B + B_join)
+optC = D.mini_graph([[(x, -y) for x, y in s] for s in B + B_join])
+curve = []
+for k, (x0, x1, a) in enumerate([(0, 0.3, 0.8), (0.3, 0.65, 0.6), (0.65, 0.9, 0.4)]):
+    curve.append([(x0 + (x1 - x0) * t / 10, -a * math.sin(math.pi * t / 10) * (1 if k == 0 else 1)) for t in range(11)])
+optA = D.mini_graph(curve)
+Dg = [[(0, 0), (0.15, -0.9)], [(0.15, 0.7), (0.5, -0.7)], [(0.5, 0.5), (1.0, -0.5)], [(0.15, -0.9), (0.15, 0.7)], [(0.5, -0.7), (0.5, 0.5)]]
+optD = D.mini_graph(Dg)
+_svgs = {"Curves that get steeper as the ball falls, with smooth turning points at each bounce.": optA,
+         "Straight lines of the same negative gradient, with a sudden jump from a negative to a smaller positive velocity at each bounce.": optB,
+         "Straight lines of the same positive gradient, with a sudden jump from positive to negative at each bounce.": optC,
+         "Straight lines whose gradient gets less steep after each bounce.": optD}
+for q in PQ:
+    if q["id"] == "P34-312":
+        q["q"] = "A ball is dropped from rest and bounces several times, each bounce lower than the last. Air resistance is negligible. Taking upwards as positive, which graph shows how its velocity \\(v\\) varies with time \\(t\\)?"
+        q["options"] = [_svgs[o] for o in q["options"]]
+        q["graph_options"] = True
 
 # ------------------------------------------------------------------ output
 def main():

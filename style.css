@@ -196,3 +196,26 @@ svg.fig .lb { font-size: 12px; fill: #1b2430; }
   .tabs button { padding: 6px 9px; font-size: 13px; }
 }
 .lvl { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--navy-soft); color: var(--navy); margin-left: 4px; white-space: nowrap; }
+/* diagrams */
+svg.dg { max-width: 420px; }
+svg.dg .sd { stroke: #1b2430; stroke-width: 1.6; fill: none; }
+svg.dg .ar { stroke: #1b2430; stroke-width: 1.8; }
+svg.dg .ahd { fill: #1b2430; }
+svg.dg .dm { stroke: #5d6877; stroke-width: 1; fill: none; }
+svg.dg .dash, svg.fig .dash { stroke-dasharray: 5 4; }
+svg.dg .ht { stroke: #8a93a0; stroke-width: 1; }
+svg.dg .bx { fill: #fff; stroke: #1b2430; stroke-width: 1.6; }
+svg.dg .bm { fill: #dfe4ea; stroke: #1b2430; stroke-width: 1.4; }
+svg.dg .bmL { stroke: #1b2430; stroke-width: 6; stroke-linecap: round; }
+svg.dg .pv { fill: #c9cfd8; stroke: #1b2430; stroke-width: 1.2; }
+svg.dg .pvd { fill: #1b2430; }
+svg.dg .rp { stroke: #1b2430; stroke-width: 1.4; }
+svg.dg .sl { fill: #eef1f5; stroke: #1b2430; stroke-width: 1.4; }
+svg.dg .wire { stroke: #5d6877; stroke-width: 3; } svg.dg .wire2 { stroke: #b7791f; stroke-width: 3; }
+svg.dg .lb { font-size: 13px; fill: #1b2430; } svg.dg .lbs { font-size: 11px; fill: #5d6877; }
+svg.dg .lbg { fill: #fff; } svg.dg .nts { font-size: 10px; fill: #8a93a0; font-style: italic; }
+svg.fig .pt { stroke: #1b2430; stroke-width: 1.6; }
+svg.mini { width: 100%; max-width: 220px; height: auto; display: block; margin: 0; }
+svg.mini .ax { stroke: #5d6877; stroke-width: 1.2; } svg.mini .ln { fill: none; stroke: var(--navy); stroke-width: 2; } svg.mini .tk { font-size: 11px; fill: #5d6877; }
+.opt svg.mini { max-width: 200px; }
+.opt svg.mini { max-width: 260px; }

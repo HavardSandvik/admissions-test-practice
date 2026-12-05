@@ -1,0 +1,298 @@
+"""SVG diagrams for the physics bank, drawn from the same numbers as the questions.
+
+Style follows AQA papers: plain line drawings, labels on the drawing, "not to scale" where the
+geometry is exaggerated. Each figure carries a <desc> so screen readers (and text-only checks)
+get the same information.
+"""
+import math
+from math import sin, cos, tan, radians
+
+_uid = [0]
+
+def svg(w, h, body, desc, not_to_scale=False):
+    _uid[0] += 1
+    u = _uid[0]
+    defs = (f'<defs><marker id="ah{u}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+            f'<path d="M0,0 L10,5 L0,10 z" class="ahd"/></marker></defs>')
+    body = body.replace("MARK", f"url(#ah{u})")
+    nts = f'<text x="{w-6}" y="{h-6}" class="nts" text-anchor="end">not to scale</text>' if not_to_scale else ""
+    return (f'<svg class="fig dg" viewBox="0 0 {w} {h}" style="max-width:{w}px" role="img" aria-label="{desc}">'
+            f'<desc>{desc}</desc>{defs}{body}{nts}</svg>')
+
+def ln(x1, y1, x2, y2, cls="sd"):
+    return f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" class="{cls}"/>'
+
+def arrow(x1, y1, x2, y2, cls="ar"):
+    return f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" class="{cls}" marker-end="MARK"/>'
+
+def tx(x, y, s, anchor="middle", cls="lb"):
+    return f'<text x="{x:.1f}" y="{y:.1f}" class="{cls}" text-anchor="{anchor}">{s}</text>'
+
+def rect(x, y, w, h, cls="bx", extra=""):
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" class="{cls}" {extra}/>'
+
+def poly(pts, cls="bx"):
+    return f'<polygon points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in pts)}" class="{cls}"/>'
+
+def dim(x1, x2, y, label):
+    """Horizontal dimension line with end ticks and a centred label."""
+    return (ln(x1, y, x2, y, "dm") + ln(x1, y - 5, x1, y + 5, "dm") + ln(x2, y - 5, x2, y + 5, "dm")
+            + f'<rect x="{(x1+x2)/2-(4+3.6*len(label)):.1f}" y="{y-8:.1f}" width="{8+7.2*len(label):.1f}" height="15" class="lbg"/>' + tx((x1 + x2) / 2, y + 4, label))
+
+def vdim(x, y1, y2, label, side=-1):
+    return (ln(x, y1, x, y2, "dm") + ln(x - 5, y1, x + 5, y1, "dm") + ln(x - 5, y2, x + 5, y2, "dm")
+            + tx(x + side * 8, (y1 + y2) / 2 + 4, label, "end" if side < 0 else "start"))
+
+def ground(x1, x2, y):
+    h = ln(x1, y, x2, y, "sd")
+    for x in range(int(x1) + 4, int(x2), 10):
+        h += ln(x, y, x - 7, y + 7, "ht")
+    return h
+
+def wall(x, y1, y2):
+    h = ln(x, y1, x, y2, "sd")
+    for y in range(int(y1) + 4, int(y2), 10):
+        h += ln(x, y, x - 7, y + 7, "ht")
+    return h
+
+def ceiling(x1, x2, y):
+    h = ln(x1, y, x2, y, "sd")
+    for x in range(int(x1) + 4, int(x2), 10):
+        h += ln(x, y, x - 7, y - 7, "ht")
+    return h
+
+def pivot(x, y):
+    return poly([(x, y), (x - 9, y + 15), (x + 9, y + 15)], "pv")
+
+def arc(cx, cy, r, a1, a2, label, lr=None):
+    """Angle arc from a1 to a2 (degrees, measured anticlockwise from +x, SVG y down)."""
+    p1 = (cx + r * cos(radians(a1)), cy - r * sin(radians(a1)))
+    p2 = (cx + r * cos(radians(a2)), cy - r * sin(radians(a2)))
+    large = 1 if abs(a2 - a1) > 180 else 0
+    sweep = 0 if a2 > a1 else 1
+    am = radians((a1 + a2) / 2); lr = lr or r + 14
+    return (f'<path d="M{p1[0]:.1f},{p1[1]:.1f} A{r},{r} 0 {large} {sweep} {p2[0]:.1f},{p2[1]:.1f}" class="dm"/>'
+            + tx(cx + lr * cos(am), cy - lr * sin(am) + 4, label))
+
+# ------------------------------------------------------------------ mechanics set-ups
+def beam(L, label_len, supports=(), loads=(), weight=None, dims=(), up=(), w=380, h=200, desc=""):
+    """Horizontal beam. supports: list of (x_m, 'pivot'). loads: (x_m, label, 'down'|'up').
+    weight: (x_m, label) drawn dashed from centre. dims: (x1_m, x2_m, label, row)."""
+    X0, X1, Y = 30, w - 30, 70
+    X = lambda x: X0 + (X1 - X0) * x / L
+    b = rect(X0, Y, X1 - X0, 10, "bm")
+    for x, kind in supports:
+        b += pivot(X(x), Y + 10)
+    for x, lab, d in loads:
+        if d == "down":
+            b += arrow(X(x), Y - 38, X(x), Y - 2) + tx(X(x), Y - 44, lab)
+        else:
+            b += arrow(X(x), Y + 62, X(x), Y + 12) + tx(X(x), Y + 76, lab)
+    if weight:
+        x, lab = weight
+        b += arrow(X(x), Y + 10, X(x), Y + 48, "ar dash") + tx(X(x) + 6, Y + 58, lab, "start")
+    for x1, x2, lab, row in dims:
+        b += dim(X(x1), X(x2), Y + 96 + 22 * row, lab)
+    return svg(w, h, b, desc)
+
+def slope(angle, block_label, forces=(), rope=False, w=380, h=210, desc="", weight=None):
+    """Incline rising to the right. forces: (direction 'up'|'down', label) parallel to the slope.
+    rope: rope parallel to the slope, tied to a post at the top. weight: label for a vertical weight arrow."""
+    a = radians(angle)
+    x0, y0 = 30, h - 30
+    run = w - 90
+    rise = min(run * tan(a), h - 60)
+    run = rise / tan(a)
+    tx_, ty_ = x0 + run, y0 - rise
+    b = ground(x0 - 10, tx_ + 30, y0) + poly([(x0, y0), (tx_, y0), (tx_, ty_)], "sl")
+    b += arc(x0, y0, 34, 0, angle, f"{angle:g}°", 48)
+    t = 0.5
+    bx, by = x0 + run * t, y0 - rise * t
+    bw, bh = 46, 30
+    g = f'<g transform="translate({bx:.1f},{by:.1f}) rotate({-angle})">{rect(-bw/2, -bh, bw, bh)}'
+    if block_label:
+        g += tx(0, -bh / 2 + 4, block_label)
+    for d, lab in forces:
+        if d == "up":
+            g += arrow(bw / 2, -bh / 2, bw / 2 + 60, -bh / 2) + tx(bw / 2 + 40, -bh / 2 - 8, lab)
+        else:
+            g += arrow(-bw / 2, -bh / 2 + 6, -bw / 2 - 52, -bh / 2 + 6) + tx(-bw / 2 - 36, -bh / 2 - 2, lab)
+    g += "</g>"
+    b += g
+    # centre of the box in page coordinates
+    cxb, cyb = bx - (bh / 2) * sin(a), by - (bh / 2) * cos(a)
+    if rope:
+        # post at the top of the slope; rope from the box's upper face, parallel to the slope
+        sx, sy = bx + (bw / 2) * cos(a) - (bh / 2) * sin(a), by - (bw / 2) * sin(a) - (bh / 2) * cos(a)
+        L = (tx_ - sx) / cos(a) + 6
+        ex, ey = sx + L * cos(a), sy - L * sin(a)
+        b += ln(sx, sy, ex, ey, "rp") + rect(ex - 3, ey - 6, 8, (ty_ - ey) + 6, "pv") + tx((sx + ex) / 2 - 8, (sy + ey) / 2 - 10, "rope", cls="lbs")
+    if weight:
+        b += arrow(cxb, cyb, cxb, cyb + 56) + tx(cxb + 8, cyb + 52, weight, "start")
+    return svg(w, h, b, desc)
+
+def two_strings(a1, a2, wlabel, w=380, h=190, desc=""):
+    """Weight hanging from two strings; a1 left string angle to horizontal, a2 right string."""
+    yC, yK = 24, 140
+    dy = yK - yC
+    run_l, run_r = dy / tan(radians(a1)), dy / tan(radians(a2))
+    kx = 30 + run_l + (w - 60 - run_l - run_r) / 2
+    xl = kx - run_l; xr = kx + run_r
+    b = ceiling(xl - 20, xr + 20, yC) + ln(xl, yC, kx, yK, "rp") + ln(xr, yC, kx, yK, "rp")
+    b += ln(kx - 70, yK, kx + 70, yK, "dm dash")
+    b += arc(kx, yK, 30, 180 - a1, 180, f"{a1:g}°", 46) + arc(kx, yK, 30, 0, a2, f"{a2:g}°", 46)
+    b += rect(kx - 22, yK, 44, 28) + tx(kx, yK + 19, wlabel)
+    return svg(w, h, b, desc)
+
+def lamp(angle, mlabel, w=380, h=150, desc=""):
+    y0 = 40
+    xl, xr = 40, w - 40
+    sag = (xr - xl) / 2 * tan(radians(angle))
+    kx, ky = w / 2, y0 + sag
+    b = wall(xl, y0 - 25, y0 + 60) + wall(xr, y0 - 25, y0 + 60)
+    b = ln(xl, y0 - 25, xl, y0 + 60) + ln(xr, y0 - 25, xr, y0 + 60)
+    b += ln(xl, y0, kx, ky, "rp") + ln(xr, y0, kx, ky, "rp") + ln(xl, y0, xr, y0, "dm dash")
+    b += arc(xl, y0, 70, -angle, 0, f"{angle:g}°", 84) + arc(xr, y0, 70, 180, 180 + angle, f"{angle:g}°", 84)
+    b += f'<circle cx="{kx:.1f}" cy="{ky + 16:.1f}" r="12" class="bx"/>' + ln(kx, ky, kx, ky + 4) + tx(kx, ky + 46, mlabel)
+    return svg(w, h, b, desc, not_to_scale=False)
+
+def pulley(m1, m2, w=300, h=230, desc=""):
+    cx, cy, r = w / 2, 46, 30
+    b = ceiling(cx - 40, cx + 40, 12) + ln(cx, 12, cx, cy - r) + f'<circle cx="{cx}" cy="{cy}" r="{r}" class="bx"/>' + f'<circle cx="{cx}" cy="{cy}" r="3" class="pvd"/>'
+    b += ln(cx - r, cy, cx - r, 150, "rp") + ln(cx + r, cy, cx + r, 120, "rp")
+    b += rect(cx - r - 24, 150, 48, 40) + tx(cx - r, 175, m1) + rect(cx + r - 20, 120, 40, 34) + tx(cx + r, 142, m2)
+    return svg(w, h, b, desc)
+
+def blocks(m1, m2, flabel, w=380, h=120, desc=""):
+    y = 90
+    b = ground(20, w - 20, y) + rect(140, y - 50, 80, 50) + tx(180, y - 21, m1) + rect(220, y - 36, 62, 36) + tx(251, y - 14, m2)
+    b += arrow(60, y - 25, 138, y - 25) + tx(90, y - 33, flabel)
+    return svg(w, h, b, desc)
+
+def truck(mT, mC, F, RT, RC, w=420, h=130, desc=""):
+    y = 110
+    b = ground(10, w - 10, y)
+    b += rect(220, y - 52, 110, 40) + rect(330, y - 40, 34, 28) + f'<circle cx="245" cy="{y-8}" r="8" class="bx"/><circle cx="345" cy="{y-8}" r="8" class="bx"/>'
+    b += tx(275, y - 28, mT) + ln(150, y - 26, 220, y - 26, "sd") + tx(185, y - 32, "tow bar", cls="lbs")
+    b += rect(70, y - 42, 80, 30) + f'<circle cx="110" cy="{y-8}" r="8" class="bx"/>' + tx(110, y - 22, mC)
+    b += arrow(366, y - 26, 404, y - 26) + tx(390, y - 46, F)
+    return svg(w, h, b, desc)
+
+def spanner(Llabel, F, ang, w=380, h=170, desc=""):
+    cx, cy = 50, 110
+    hexa = [(cx + 16 * cos(radians(60 * k)), cy + 16 * sin(radians(60 * k))) for k in range(6)]
+    b = poly(hexa, "pv") + f'<rect x="{cx}" y="{cy-7}" width="240" height="14" rx="6" class="bm"/>'
+    ex = cx + 240
+    ax, ay = ex + 70 * cos(radians(180 - ang)) * -1, cy - 70 * sin(radians(ang))
+    b += arrow(ex, cy, ex - 90 * cos(radians(ang)) * -1 if False else ex + 0, cy, "dm")
+    b = poly(hexa, "pv") + f'<rect x="{cx}" y="{cy-7}" width="240" height="14" rx="6" class="bm"/>'
+    tipx, tipy = ex + 80 * cos(radians(ang)), cy - 80 * sin(radians(ang))
+    b += arrow(ex, cy, tipx, tipy) + tx(tipx + 6, tipy, F, "start")
+    b += ln(ex, cy, ex + 80, cy, "dm dash") + arc(ex, cy, 30, 0, ang, f"{ang:g}°", 44)
+    b += dim(cx, ex, cy + 36, Llabel)
+    return svg(w, h, b, desc)
+
+def cliff(H_label, v_label, d_label, w=380, h=210, theta=False, desc=""):
+    top, base = 40, h - 30
+    cx = 90
+    b = poly([(10, top), (cx, top), (cx, base), (10, base)], "sl") + ground(cx, w - 10, base)
+    b += f'<circle cx="{cx-6}" cy="{top-6}" r="6" class="bx"/>' + arrow(cx, top - 6, cx + 56, top - 6) + tx(cx + 30, top - 14, v_label)
+    # dashed trajectory
+    lx = w - 60
+    pts = " ".join(f"{cx + (lx - cx) * s:.1f},{top - 6 + (base - top + 6) * s * s:.1f}" for s in [i / 20 for i in range(21)])
+    b += f'<polyline points="{pts}" class="dm dash" fill="none"/>'
+    b += vdim(cx + 16, top, base, H_label, 1)
+    if d_label:
+        b += dim(cx, lx, base + 18, d_label)
+    if theta:
+        s_ = 0.8
+        px, py = cx + (lx - cx) * s_, top - 6 + (base - top + 6) * s_ * s_
+        dx, dy = (lx - cx), 2 * (base - top + 6) * s_
+        n = math.hypot(dx, dy); ux, uy = dx / n, dy / n
+        b += arrow(px, py, px + 40 * ux, py + 40 * uy) + ln(px, py, px + 46, py, "dm dash")
+        ang = math.degrees(math.atan2(dy, dx))
+        b += arc(px, py, 22, -ang, 0, "θ", 34)
+    return svg(w, h + 10, b, desc, not_to_scale=True)
+
+def table(H_label, v_label, w=360, h=190, desc=""):
+    top, base = 60, h - 34
+    b = ground(10, w - 10, base) + rect(20, top, 110, 10, "bm") + ln(30, top + 10, 30, base) + ln(120, top + 10, 120, base)
+    b += f'<circle cx="124" cy="{top-6}" r="6" class="bx"/>' + arrow(130, top - 6, 186, top - 6) + tx(160, top - 14, v_label)
+    lx = w - 40
+    pts = " ".join(f"{124 + (lx - 124) * s:.1f},{top - 6 + (base - top + 6) * s * s:.1f}" for s in [i / 20 for i in range(21)])
+    b += f'<polyline points="{pts}" class="dm dash" fill="none"/>' + vdim(150, top + 10, base, H_label, 1).replace('x1="150', 'x1="150')
+    b = b  # height dimension drawn just right of the table edge
+    return svg(w, h, b, desc, not_to_scale=True)
+
+def sledge(F, ang, w=360, h=130, desc=""):
+    y = 100
+    b = ground(10, w - 10, y) + poly([(110, y - 26), (190, y - 26), (200, y - 8), (100, y - 8)], "bx") + ln(96, y - 2, 204, y - 2)
+    tipx, tipy = 190 + 120 * cos(radians(ang)), y - 26 - 120 * sin(radians(ang))
+    b += arrow(190, y - 26, tipx, tipy) + tx(tipx + 4, tipy + 4, F, "start") + ln(190, y - 26, 300, y - 26, "dm dash") + arc(190, y - 26, 40, 0, ang, f"{ang:g}°", 54)
+    return svg(w, h, b, desc)
+
+def topple(w=300, h=180, desc=""):
+    x0, y0, ang = 30, h - 30, 20
+    L = 240
+    b = ground(x0 - 10, x0 + L + 10, y0) + f'<g transform="translate({x0},{y0}) rotate({-ang})">{rect(0, -8, L, 8, "bm")}{rect(130, -78, 34, 70)}</g>'
+    b += arc(x0, y0, 40, 0, ang, "θ", 54)
+    return svg(w, h, b, desc)
+
+def _spring(x, y1, y2, n=7):
+    pts = [(x, y1), (x, y1 + 6)]
+    for i in range(1, n * 2):
+        pts.append((x + (8 if i % 2 else -8), y1 + 6 + (y2 - y1 - 12) * i / (n * 2)))
+    pts += [(x, y2 - 6), (x, y2)]
+    return f'<polyline points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in pts)}" class="sd" fill="none"/>'
+
+def springs_series(k_label, load, w=380, h=220, desc=""):
+    b = ceiling(30, 350, 20)
+    b += _spring(100, 20, 90) + rect(80, 90, 40, 24) + tx(100, 106, load) + tx(100, 140, "one spring", cls="lbs")
+    b += _spring(260, 20, 84) + f'<circle cx="260" cy="88" r="4" class="bx"/>' + _spring(260, 92, 156) + rect(240, 156, 40, 24) + tx(260, 172, load) + tx(260, 204, "two springs in series", cls="lbs")
+    return svg(w, h, b, desc)
+
+def springs_parallel(load, w=380, h=190, desc=""):
+    b = ceiling(30, 350, 20)
+    b += _spring(100, 20, 120) + rect(80, 120, 40, 24) + tx(100, 136, load) + tx(100, 170, "one spring", cls="lbs")
+    b += _spring(230, 20, 70) + _spring(290, 20, 70) + rect(220, 70, 80, 8, "bm") + ln(260, 78, 260, 84) + rect(240, 84, 40, 24) + tx(260, 100, load) + tx(260, 134, "two springs in parallel", cls="lbs")
+    return svg(w, h, b, desc)
+
+def wires_joined(load, w=260, h=230, desc=""):
+    b = ceiling(80, 180, 16) + ln(130, 16, 130, 100, "wire") + f'<circle cx="130" cy="100" r="4" class="pvd"/>' + ln(130, 100, 130, 184, "wire2")
+    b += tx(142, 62, "steel", "start") + tx(142, 146, "brass", "start") + rect(110, 184, 40, 26) + tx(130, 201, load)
+    return svg(w, h, b, desc)
+
+def wheelbarrow(load, F, d1, d2, w=380, h=200, desc=""):
+    y = 80
+    ax, hx = 50, 50 + 290
+    gy = y + 24
+    lx = ax + (hx - ax) * (0.40 / 1.2)
+    b = ground(20, hx + 30, gy)
+    b += f'<circle cx="{ax}" cy="{y}" r="24" class="bx"/><circle cx="{ax}" cy="{y}" r="3" class="pvd"/>'
+    b += ln(ax, y, hx, y, "bmL") + poly([(lx - 50, y - 2), (lx + 60, y - 2), (lx + 46, y - 30), (lx - 40, y - 30)], "bx") + ln(hx - 34, y, hx - 34, gy)
+    b += arrow(lx, y - 58, lx, y - 32) + tx(lx, y - 62, load)
+    b += arrow(hx, y + 2, hx, y - 40) + tx(hx + 6, y - 30, F, "start")
+    b += ln(ax, y + 26, ax, gy + 70, "dm dash") + ln(hx, y + 4, hx, gy + 70, "dm dash") + dim(ax, lx, gy + 40, d1) + dim(ax, hx, gy + 64, d2)
+    return svg(w, h, b, desc)
+
+def hinged_beam(Llabel, W, load, ang, w=380, h=None, desc=""):
+    X0, X1 = 40, 330
+    rise = (X1 - X0) * tan(radians(ang))
+    Y = 20 + rise
+    hy = Y - rise
+    b = wall(X0, 10, Y + 30) + rect(X0, Y, X1 - X0, 10, "bm") + f'<circle cx="{X0+4}" cy="{Y+5}" r="4" class="pvd"/>'
+    b += ln(X0, hy, X1, Y, "rp") + arc(X1, Y, 40, 180 - ang, 180, f"{ang:g}°", 54) + tx(X0 + 156, hy + 156 * tan(radians(ang)) - 8, "cable", "start", "lbs")
+    b += arrow((X0 + X1) / 2, Y + 10, (X0 + X1) / 2, Y + 44, "ar dash") + tx((X0 + X1) / 2 + 6, Y + 40, W, "start")
+    b += arrow(X1, Y + 12, X1, Y + 46) + tx(X1 + 8, Y + 42, load, "start") + tx(X0 + 8, Y + 28, "hinge", "start", "lbs")
+    b += dim(X0, X1, Y + 70, Llabel)
+    return svg(w, int(Y + 90), b, desc)
+
+def mini_graph(segments, xlabel="t", ylabel="v", w=220, h=130, zero_mid=True):
+    L, T, R, B = 26, 10, 10, 20
+    pw, ph = w - L - R, h - T - B
+    ymid = T + ph / 2 if zero_mid else T + ph
+    b = ln(L, T, L, T + ph, "ax") + ln(L, ymid, L + pw, ymid, "ax") + tx(L - 8, T + 10, ylabel, "end", "tk") + tx(L + pw, ymid + 14, xlabel, "end", "tk") + tx(L - 6, ymid + 4, "0", "end", "tk")
+    for seg in segments:
+        pts = " ".join(f"{L + pw * x:.1f},{ymid - (ph / 2 if zero_mid else ph) * y:.1f}" for x, y in seg)
+        b += f'<polyline points="{pts}" class="ln" fill="none"/>'
+    return f'<svg class="fig mini" viewBox="0 0 {w} {h}" role="img">{b}</svg>'
