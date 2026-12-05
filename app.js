@@ -18,15 +18,21 @@
   };
 
   const Q = window.QUESTIONS || [];
-  const byId = Object.fromEntries(Q.map(q => [q.id, q]));
+  const PQ = window.PHYS_QUESTIONS || [];
+  const SPEC = window.PHYS_SPEC || [];
+  const byId = Object.fromEntries(Q.concat(PQ).map(q => [q.id, q]));
+  const subById = {};
+  SPEC.forEach(sec => sec.subs.forEach(s => { subById[s.id] = Object.assign({ section: sec }, s); }));
+  const isPhys = id => byId[id] && byId[id].module === "aphys";
   const modName = id => (MODULES.find(m => m.id === id) || {}).name || id;
 
   // ------------------------------------------------------------- storage
-  function blank() { return { version: 1, sets: {}, attempts: [], q: {}, modules: null, current: null }; }
+  function blankPhys() { return { covered: {}, conf: {}, hist: {}, option: null, years: "12" }; }
+  function blank() { return { version: 1, tab: "esat", sets: {}, attempts: [], q: {}, modules: null, current: null, phys: blankPhys(), reports: [] }; }
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.version === 1) return migrate(Object.assign(blank(), s));
+      if (s && s.version === 1) { const m = migrate(Object.assign(blank(), s)); m.phys = Object.assign(blankPhys(), m.phys); return m; }
     } catch (e) { /* storage unavailable or corrupt */ }
     return blank();
   }
@@ -71,10 +77,35 @@
   function chosenModules() { return S.modules && S.modules.length ? S.modules : MODULES.map(m => m.id); }
 
   // ------------------------------------------------------------- home
+  function chrome(inSession) {
+    document.getElementById("session-bar").hidden = !inSession;
+    document.getElementById("tabs").hidden = inSession;
+    document.getElementById("foot").hidden = inSession;
+    document.querySelectorAll("#tabs [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === (S.tab || "esat")));
+  }
   function home() {
     stopTimer();
-    document.getElementById("session-bar").hidden = true;
-    document.getElementById("foot").hidden = false;
+    chrome(false);
+    if (S.tab === "phys") return physHome();
+    esatHome();
+  }
+  function inProgressCard() {
+    if (!(S.current && S.current.end > Date.now())) return "";
+    return `<div class="card"><div class="card-head"><h2>Session in progress</h2></div>
+        <div class="btn-row"><button class="btn" data-act="resume">Resume</button>
+        <button class="btn quiet" data-act="abandon">Discard</button></div></div>`;
+  }
+  function backupCard() {
+    const n = (S.reports || []).length;
+    return `<div class="card"><div class="card-head"><h2>Backup</h2><span class="small">Covers ESAT and A-level progress</span></div>
+      <div class="tools">
+        <button class="btn quiet" data-act="export">Export progress</button>
+        <button class="btn quiet" data-act="import">Import progress</button>
+        <button class="btn quiet" data-act="reset">Reset everything</button>
+        <input type="file" accept="application/json" class="hidden-file" id="import-file">
+      </div><div id="tool-msg" class="note">${n ? `${n} reported problem${n > 1 ? "s" : ""} saved. They're included in the export file.` : ""}</div></div>`;
+  }
+  function esatHome() {
     const all = sets();
     const mods = chosenModules();
     const visible = all.filter(s => mods.includes(s.module));
@@ -86,11 +117,7 @@
       <p class="lede">Each set is ${SESSION_SIZE} questions in 15 minutes, the same pace as the real test (27 questions in 40 minutes). No calculator.
       <b>Foundation</b> sets are easier than the real test and a good place to start. <b>ESAT level</b> sets are the standard to aim for.</p>`;
 
-    if (S.current && S.current.end > Date.now()) {
-      h += `<div class="card"><div class="card-head"><h2>Session in progress</h2></div>
-        <div class="btn-row"><button class="btn" data-act="resume">Resume</button>
-        <button class="btn quiet" data-act="abandon">Discard</button></div></div>`;
-    }
+    h += inProgressCard();
 
     h += `<div class="stats">
       <div class="stat"><b>${doneCount}/${visible.length}</b><span>sets done</span></div>
@@ -129,14 +156,7 @@
       <button class="btn ghost" data-act="mix">Start a 15-minute mix</button></div>`;
 
     h += topicTable();
-
-    h += `<div class="card"><div class="card-head"><h2>Backup</h2></div>
-      <div class="tools">
-        <button class="btn quiet" data-act="export">Export progress</button>
-        <button class="btn quiet" data-act="import">Import progress</button>
-        <button class="btn quiet" data-act="reset">Reset everything</button>
-        <input type="file" accept="application/json" class="hidden-file" id="import-file">
-      </div><div id="tool-msg" class="note"></div></div>`;
+    h += backupCard();
 
     $app.innerHTML = h;
     window.scrollTo(0, 0);
@@ -163,13 +183,133 @@
       }).join("")}</table></div>`;
   }
 
+
+  // ------------------------------------------------------------- A-level Physics
+  const RAG_LABEL = { green: "Secure", amber: "Getting there", red: "Needs work", grey: "Not enough data" };
+  function subStats(id) {
+    const qs = PQ.filter(q => q.spec.includes(id));
+    const ev = [];
+    qs.forEach(q => (S.phys.hist[q.id] || []).forEach(e => ev.push(e)));
+    ev.sort((a, b) => b.t - a.t);
+    let w = 0, c = 0;
+    ev.slice(0, 12).forEach((e, k) => { const wt = Math.pow(0.85, k); w += wt; c += wt * e.c; });
+    const acc = w ? c / w : null;
+    const rag = ev.length < 4 ? "grey" : acc >= 0.75 ? "green" : acc >= 0.5 ? "amber" : "red";
+    return { qs: qs.length, n: ev.length, acc, rag, last: ev.length ? ev[0].t : null };
+  }
+  function visibleSections() {
+    return SPEC.filter(sec => sec.option ? (S.phys.years !== "12" && S.phys.option === sec.id) : (sec.year === 12 || S.phys.years !== "12"));
+  }
+  // Weakest first among covered topics that have questions: red, amber, not enough data, then greens not practised for 3 weeks.
+  function suggested() {
+    const subs = [];
+    visibleSections().forEach(sec => sec.subs.forEach(s => {
+      const st = subStats(s.id);
+      if (st.qs) subs.push(Object.assign({ id: s.id, title: s.title, covered: !!S.phys.covered[s.id] }, st));
+    }));
+    const anyCovered = subs.some(s => s.covered);
+    const pool = anyCovered ? subs.filter(s => s.covered) : subs;
+    const stale = s => s.last && Date.now() - s.last > 21 * 864e5;
+    const rank = s => s.rag === "red" ? 0 : s.rag === "amber" ? 1 : s.rag === "grey" ? 2 : stale(s) ? 3 : 4;
+    return pool.sort((a, b) => rank(a) - rank(b) || (a.acc ?? 1) - (b.acc ?? 1) || (a.last || 0) - (b.last || 0));
+  }
+  function tileLine(st) {
+    if (!st.qs) return "Questions coming soon";
+    if (!st.n) return `Not started · ${st.qs} questions`;
+    return `${Math.round(st.acc * 100)}% recently · ${st.n} answered`;
+  }
+  function physHome() {
+    const secs = visibleSections();
+    const counts = { green: 0, amber: 0, red: 0, grey: 0 };
+    let covered = 0, total = 0;
+    secs.forEach(sec => sec.subs.forEach(s => { total++; if (S.phys.covered[s.id]) covered++; counts[subStats(s.id).rag]++; }));
+    const sug = suggested().slice(0, 3);
+
+    let h = `<h1>A-level Physics</h1>
+      <p class="lede">AQA specification (7408). Practise by topic in 15-minute sessions of up to ${SESSION_SIZE} multiple-choice questions. Calculator allowed; use \\(g = 9.81\\text{ N kg}^{-1}\\).
+      Each topic turns <b>green</b>, <b>amber</b> or <b>red</b> from your recent answers once you've answered at least 4 questions on it.</p>`;
+    h += inProgressCard();
+    h += `<div class="stats">
+      <div class="stat"><b>${covered}/${total}</b><span>topics covered in class</span></div>
+      <div class="stat"><b><span class="dotc green"></span>${counts.green} <span class="dotc amber"></span>${counts.amber} <span class="dotc red"></span>${counts.red}</b><span>secure · getting there · needs work</span></div>
+      <div class="stat"><b>${PQ.length}</b><span>questions available</span></div>
+    </div>`;
+    h += `<div class="card"><div class="card-head"><h2>Suggested next</h2><span class="small">${Object.values(S.phys.covered).some(Boolean) ? "Your weakest covered topics" : "Mark topics as covered to focus this"}</span></div>
+      ${sug.length ? `<ul class="sug">${sug.map(s => `<li><span class="dotc ${s.rag}"></span>${s.id} ${esc(s.title)} <span class="small">· ${tileLine(s)}</span></li>`).join("")}</ul>
+      <button class="btn" data-act="pweak">Start 15 minutes on these</button>` : `<p class="note">No questions available for the topics shown yet.</p>`}</div>`;
+    h += `<div class="card"><div class="card-head"><h2>Show</h2></div>
+      <div class="chips">
+        <button class="chip ${S.phys.years === "12" ? "on" : ""}" data-act="years" data-v="12">Year 12 content</button>
+        <button class="chip ${S.phys.years !== "12" ? "on" : ""}" data-act="years" data-v="all">Year 12 and 13</button>
+      </div>
+      ${S.phys.years !== "12" ? `<div class="small" style="margin:2px 0 6px">Option topic (your school takes one)</div><div class="chips">${SPEC.filter(x => x.option).map(x => `<button class="chip ${S.phys.option === x.id ? "on" : ""}" data-act="option" data-v="${x.id}">${x.id} ${x.title}</button>`).join("")}</div>` : ""}
+      <div class="legend"><span><i class="sw green"></i>Secure (75%+)</span><span><i class="sw amber"></i>Getting there (50–75%)</span><span><i class="sw red"></i>Needs work (under 50%)</span><span><i class="sw grey"></i>Not enough data</span><span><i class="tick">✓</i>Covered in class</span></div></div>`;
+
+    for (const sec of secs) {
+      const nq = PQ.filter(q => q.spec.some(s => s.startsWith(sec.id + "."))).length;
+      const allCov = sec.subs.every(x => S.phys.covered[x.id]);
+      h += `<div class="card"><div class="card-head"><h2>${sec.id} ${esc(sec.title)}</h2>
+        <span class="small">${sec.year === 13 ? "Year 13" : "Year 12"} · ${nq ? nq + " questions" : "questions coming soon"} · <button class="linkish" data-act="covall" data-id="${sec.id}">${allCov ? "Unmark all" : "Mark all covered"}</button></span></div>
+        <div class="tiles">${sec.subs.map(s => {
+          const st = subStats(s.id), conf = S.phys.conf[s.id];
+          return `<button class="tile ${st.rag} ${st.qs ? "" : "empty"}" data-act="sub" data-id="${s.id}">
+            <span class="tcode">${s.id}${S.phys.covered[s.id] ? ' <i class="tick">✓</i>' : ""}${conf ? ` <i class="selfc ${conf}" title="Your confidence"></i>` : ""}</span>
+            <span class="ttitle">${esc(s.title)}</span><span class="tline">${tileLine(st)}</span></button>`;
+        }).join("")}</div></div>`;
+    }
+    h += backupCard();
+    $app.innerHTML = h;
+    math($app);
+    window.scrollTo(0, 0);
+  }
+  function subView(id) {
+    chrome(false);
+    const s = subById[id], st = subStats(id), conf = S.phys.conf[id];
+    const qs = PQ.filter(q => q.spec.includes(id));
+    const hist = qs.flatMap(q => (S.phys.hist[q.id] || []));
+    const total = hist.length, right = hist.filter(e => e.c).length;
+    const mismatch = conf === "green" && (st.rag === "red" || st.rag === "amber") ? "You feel confident, but recent answers are weaker: worth checking for a misconception."
+      : conf === "red" && st.rag === "green" ? "Your answers are strong. You may know this better than you think." : "";
+    let h = `<button class="linkish back" data-act="home">← All topics</button>
+      <div class="card"><div class="small">${s.section.id} ${esc(s.section.title)}</div>
+      <h1 style="margin-top:2px">${s.id} ${esc(s.title)}</h1>
+      <div class="ragline"><span class="pill ${st.rag}">${RAG_LABEL[st.rag]}</span>
+        <span class="small">${st.n ? `${Math.round(st.acc * 100)}% on recent answers (newer answers count more) · ${right}/${total} correct overall` : "Not practised yet"}${st.n && st.n < 4 ? ` · ${4 - st.n} more answer${4 - st.n > 1 ? "s" : ""} for a rating` : ""}</span></div>
+      <div class="btn-row" style="margin-top:14px">
+        ${qs.length ? `<button class="btn" data-act="pstart" data-id="${id}">Practise (${Math.min(qs.length, SESSION_SIZE)} questions, 15 min)</button>` : `<span class="note">Questions for this topic are coming soon.</span>`}
+        <button class="btn quiet ${S.phys.covered[id] ? "on" : ""}" data-act="covered" data-id="${id}">${S.phys.covered[id] ? "✓ Covered in class" : "Mark as covered in class"}</button>
+      </div></div>
+      <div class="card"><div class="card-head"><h2>How confident do you feel?</h2><span class="small">Your own rating, shown next to your scores</span></div>
+        <div class="chips">${[["green", "Confident"], ["amber", "Unsure"], ["red", "Not confident"]].map(([v, l]) => `<button class="chip conf-${v} ${conf === v ? "on" : ""}" data-act="conf" data-id="${id}" data-v="${v}">${l}</button>`).join("")}</div>
+        ${mismatch ? `<p class="note">${mismatch}</p>` : ""}</div>`;
+    $app.innerHTML = h;
+    window.scrollTo(0, 0);
+  }
+  function sessionTitle(kind, setId) {
+    if (kind === "set") { const st = setById(setId); return st ? `${modName(st.module)} · ${st.label}` : "ESAT"; }
+    if (kind === "ptopic") { const s = subById[setId]; return `A-level Physics · ${setId} ${s ? s.title : ""}`; }
+    if (kind === "pweak") return "A-level Physics · Weakest topics";
+    return `Quick mix · ${LEVELS[mixLevel()].label}`;
+  }
+
   // ------------------------------------------------------------- session
   let tick = null;
   function stopTimer() { if (tick) clearInterval(tick); tick = null; }
 
+  function pickPhys(pool) {
+    // Unseen questions first, easier ones before harder ones; then ones last answered wrongly; then the rest.
+    const score = q => { const h = S.phys.hist[q.id]; if (!h || !h.length) return 0; return h[h.length - 1].c ? 2 : 1; };
+    const picked = shuffle(pool).sort((a, b) => score(a) - score(b) || (score(a) === 0 ? (a.diff || 2) - (b.diff || 2) : 0)).slice(0, SESSION_SIZE);
+    return picked.sort((a, b) => (a.diff || 2) - (b.diff || 2)).map(q => q.id);
+  }
   function startSession(kind, setId) {
     let qs;
-    if (kind === "set") {
+    if (kind === "ptopic") {
+      qs = pickPhys(PQ.filter(q => q.spec.includes(setId)));
+    } else if (kind === "pweak") {
+      const subs = suggested().slice(0, 3).map(x => x.id);
+      qs = pickPhys(PQ.filter(q => q.spec.some(s => subs.includes(s))));
+    } else if (kind === "set") {
       qs = setById(setId).qs.map(q => q.id);
     } else {
       const pool = Q.filter(q => chosenModules().includes(q.module) && q.level === mixLevel());
@@ -190,17 +330,16 @@
 
   function session() {
     const c = S.current; if (!c) return home();
-    document.getElementById("session-bar").hidden = false;
-    document.getElementById("foot").hidden = true;
+    chrome(true);
     const q = byId[c.qs[c.i]];
     const order = c.order[q.id];
-    const title = c.kind === "set" ? `${modName(q.module)} · ${setById(c.setId).label}` : `Quick mix · ${LEVELS[mixLevel()].label}`;
+    const title = sessionTitle(c.kind, c.setId);
     document.getElementById("qcount").textContent = `${c.i + 1} / ${c.qs.length}`;
 
     let h = `<div class="dots">${c.qs.map((id, k) =>
       `<button class="dot ${c.answers[id] != null ? "answered" : ""} ${k === c.i ? "current" : ""} ${c.flags[id] ? "flagged" : ""}" data-act="go" data-i="${k}">${k + 1}</button>`).join("")}</div>
       <div class="card">
-        <div class="qmeta"><span>${esc(title)}</span><span>${esc(q.topic)}</span></div>
+        <div class="qmeta"><span>${esc(title)}</span><span>${title.includes(q.topic) ? "" : esc(q.topic)}${isPhys(q.id) ? ` <span class="lvl" title="Difficulty compared with AQA exam questions">${["", "Warm-up", "Exam level", "Challenging"][q.diff || 2]}</span>` : ""}</span></div>
         <div class="qtext">${q.q}</div>
         <div class="opts">${order.map((oi, k) =>
           `<button class="opt ${c.answers[q.id] === oi ? "sel" : ""}" data-act="pick" data-o="${oi}"><span class="L">${LETTERS[k]}</span><span>${q.options[oi]}</span></button>`).join("")}</div>
@@ -244,10 +383,14 @@
     S.attempts.push(attempt);
     for (const it of items) {
       if (it.chosen == null) continue; // unanswered doesn't count towards topic stats
+      if (isPhys(it.id)) {
+        (S.phys.hist[it.id] = S.phys.hist[it.id] || []).push({ t: Date.now(), c: it.correct ? 1 : 0 });
+        continue;
+      }
       const r = S.q[it.id] || (S.q[it.id] = { seen: 0, correct: 0 });
       r.seen++; if (it.correct) r.correct++;
     }
-    if (c.setId) {
+    if (c.setId && c.kind === "set") {
       const st = S.sets[c.setId] || {};
       st.done = true; st.date = today(); st.last = score;
       st.best = st.best != null ? Math.max(st.best, score) : score;
@@ -261,18 +404,20 @@
   // ------------------------------------------------------------- review
   function review(idx) {
     stopTimer();
-    document.getElementById("session-bar").hidden = true;
-    document.getElementById("foot").hidden = false;
+    chrome(false);
     const a = S.attempts[idx];
-    const st = a.setId && setById(a.setId);
-    const title = st ? `${modName(st.module)} · ${st.label}` : "Quick mix";
+    const title = sessionTitle(a.kind, a.setId);
+    const again = a.kind === "set" ? `<button class="btn ghost" data-act="start" data-id="${a.setId}">Retake this set</button>`
+      : a.kind === "ptopic" ? `<button class="btn ghost" data-act="pstart" data-id="${a.setId}">Practise this topic again</button>`
+      : a.kind === "pweak" ? `<button class="btn ghost" data-act="pweak">Another weakest-topics session</button>`
+      : `<button class="btn ghost" data-act="mix">Another mix</button>`;
     const mm = `${Math.floor(a.used / 60)}:${String(a.used % 60).padStart(2, "0")}`;
     let h = `<div class="card"><div class="small">${esc(title)}</div>
       <div class="score"><b>${a.score}/${a.items.length}</b>
       <span class="small">${a.timeUp ? "Time ran out" : "Finished in " + mm} · ${a.items.filter(i => i.chosen == null).length} unanswered</span></div>
       <div class="btn-row" style="margin-top:12px">
-        <button class="btn" data-act="home">Back to sets</button>
-        ${a.setId ? `<button class="btn ghost" data-act="start" data-id="${a.setId}">Retake this set</button>` : `<button class="btn ghost" data-act="mix">Another mix</button>`}
+        <button class="btn" data-act="home">${a.kind && a.kind[0] === "p" ? "Back to topics" : "Back to sets"}</button>
+        ${again}
       </div></div>`;
 
     a.items.forEach((it, k) => {
@@ -287,7 +432,9 @@
           const c = oi === q.answer ? "right" : oi === it.chosen ? "wrong" : "";
           return `<div class="opt ${c}"><span class="L">${LETTERS[j]}</span><span>${q.options[oi]}</span></div>`;
         }).join("")}</div>
+        ${it.chosen != null && !it.correct && q.why && q.why[it.chosen] ? `<div class="why"><b>Your answer.</b> A common slip here: ${esc(q.why[it.chosen])}.</div>` : ""}
         <div class="solution"><b>Solution.</b> ${q.solution}</div>
+        <div class="report-row"><button class="linkish" data-act="report" data-id="${q.id}">Report a problem with this question</button><div id="rep-${q.id}"></div></div>
       </div>`;
     });
     $app.innerHTML = h;
@@ -301,6 +448,27 @@
     const act = b.dataset.act, c = S.current;
     switch (act) {
       case "start": startSession("set", b.dataset.id); break;
+      case "tab": S.tab = b.dataset.tab; save(); home(); break;
+      case "pstart": startSession("ptopic", b.dataset.id); break;
+      case "pweak": startSession("pweak"); break;
+      case "sub": subView(b.dataset.id); break;
+      case "covered": { const id = b.dataset.id; S.phys.covered[id] = !S.phys.covered[id]; save(); subView(id); break; }
+      case "conf": { const id = b.dataset.id; S.phys.conf[id] = S.phys.conf[id] === b.dataset.v ? null : b.dataset.v; save(); subView(id); break; }
+      case "years": S.phys.years = b.dataset.v; save(); home(); break;
+      case "option": S.phys.option = S.phys.option === b.dataset.v ? null : b.dataset.v; save(); home(); break;
+      case "covall": { const sec = SPEC.find(x => x.id === b.dataset.id); const all = sec.subs.every(x => S.phys.covered[x.id]); sec.subs.forEach(x => { S.phys.covered[x.id] = !all; }); save(); home(); break; }
+      case "report": {
+        const box = document.getElementById("rep-" + b.dataset.id);
+        box.innerHTML = `<textarea id="rept-${b.dataset.id}" rows="3" placeholder="What's wrong? e.g. two answers look right, a typo, unclear wording"></textarea>
+          <div class="btn-row"><button class="btn quiet" data-act="report-save" data-id="${b.dataset.id}">Save report</button></div>`;
+        break;
+      }
+      case "report-save": {
+        const t = document.getElementById("rept-" + b.dataset.id).value.trim(); if (!t) break;
+        (S.reports = S.reports || []).push({ id: b.dataset.id, date: today(), text: t }); save();
+        document.getElementById("rep-" + b.dataset.id).innerHTML = `<p class="note">Saved. It's included when you export progress.</p>`;
+        break;
+      }
       case "mix": startSession("mix"); break;
       case "resume": session(); break;
       case "abandon": S.current = null; save(); home(); break;
@@ -345,7 +513,7 @@
       case "export": {
         const blob = new Blob([JSON.stringify(Object.assign({}, S, { current: null }), null, 1)], { type: "application/json" });
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob); a.download = `esat-progress-${today()}.json`;
+        a.href = URL.createObjectURL(blob); a.download = `revision-progress-${today()}.json`;
         document.body.appendChild(a); a.click(); a.remove();
         break;
       }
@@ -365,19 +533,23 @@
       try {
         const d = JSON.parse(r.result);
         if (!d || d.version !== 1) throw new Error();
-        S = Object.assign(blank(), d, { current: null }); save(); home();
+        S = Object.assign(blank(), migrate(d), { current: null }); S.phys = Object.assign(blankPhys(), S.phys); save(); home();
         document.getElementById("tool-msg").textContent = "Progress imported.";
-      } catch (err) { document.getElementById("tool-msg").textContent = "That file isn't an ESAT progress export."; }
+      } catch (err) { document.getElementById("tool-msg").textContent = "That file isn't a progress export from this site."; }
     };
     r.readAsText(e.target.files[0]);
   });
 
   document.getElementById("home-link").addEventListener("click", e => { e.preventDefault(); home(); });
+  document.getElementById("tabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-tab]"); if (!b) return;
+    S.tab = b.dataset.tab; save(); home();
+  });
 
   // Keyboard: A–H pick, arrows move
   document.addEventListener("keydown", e => {
     const c = S.current;
-    if (!c || document.getElementById("session-bar").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!c || document.getElementById("session-bar").hidden || e.metaKey || e.ctrlKey || e.altKey || /TEXTAREA|INPUT/.test(e.target.tagName)) return;
     const k = e.key.toUpperCase();
     const q = byId[c.qs[c.i]];
     const pos = LETTERS.indexOf(k);

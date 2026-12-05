@@ -1,4 +1,20 @@
-# ESAT Practice
+# Revision Practice
+
+Two tabs: **ESAT** and **A-level Physics (AQA 7408)**.
+
+## A-level Physics
+
+- Organised by the AQA specification: every sub-topic gets a red/amber/green rating from recent answers (newer answers weigh more; at least 4 answers before a rating; green ≥ 75%, amber 50–75%, red < 50%).
+- "Mark as covered in class" focuses *Suggested next* on taught topics; a self-rated confidence sits alongside the score.
+- Questions: `tools/physics_questions.py` (spec in `tools/physics_spec.py`). The build recomputes every numerical answer, checks each wrong option against a named mistake, and writes `physics-questions.js` and `physics-spec.js`. Difficulty ratings (1 warm-up, 2 exam level, 3 challenging) come from an independent review in `tools/physics_difficulty.json`.
+- "Report a problem" on each reviewed question saves a note that is included in the progress export.
+
+```
+pip install sympy
+python3 tools/physics_questions.py
+```
+
+## ESAT
 
 Timed 15-minute ESAT practice sets (10 questions each, the real test's pace of 27 questions in 40 minutes), with worked solutions. Static site on GitHub Pages.
 
