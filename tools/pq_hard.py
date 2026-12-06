@@ -55,7 +55,7 @@ txt("P31-216", S, r"A student calculates \(g = 2h/t^2\) from \(h = 1.20 \pm 0.01
 S = "3.1.3"
 est("P31-313", "What is the order of magnitude of the kinetic energy of a family car travelling at motorway speed?", [2, 4, 6, 8], 6, r"\text{ J}", 0.5 * 1500 * 31 ** 2,
     [], r"Mass about \(1500\text{ kg}\), speed about \(31\text{ m s}^{-1}\) (70 mph): \(\tfrac12 \times 1500 \times 31^2 \approx 7 \times 10^5\text{ J}\), nearest \(10^6\text{ J}\).", diff=2)
-est("P31-314", r"A phone charges for one hour with a current of about \(1\text{ A}\). What is the order of magnitude of the number of electrons that flow through the cable? (\(e = 1.60 \times 10^{-19}\text{ C}\))", [16, 18, 20, 22], 22, "", 1 * 3600 / 1.6e-19,
+est("P31-314", r"A phone charges for one hour with a current of about \(1\text{ A}\). What is the order of magnitude of the number of electrons that flow through the cable?", [16, 18, 20, 22], 22, "", 1 * 3600 / 1.6e-19,
     [], r"\(Q = It \approx 1 \times 3600 = 3600\text{ C}\); \(N = Q/e \approx 2 \times 10^{22}\), nearest \(10^{22}\).", diff=2)
 est("P31-315", "A walker climbs a 3000 m mountain in about 5 hours. What is the order of magnitude of the average useful power they develop against gravity?", [0, 2, 4, 6], 2, r"\text{ W}", 70 * 9.81 * 3000 / (5 * 3600),
     [], r"\(P = mgh/t \approx 70 \times 9.8 \times 3000/18\,000 \approx 110\text{ W}\), nearest \(10^2\text{ W}\).", diff=2)

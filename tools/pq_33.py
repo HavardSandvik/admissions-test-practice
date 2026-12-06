@@ -7,7 +7,7 @@ def sine(A, lam, x1, n=120, x0=0.0, phase=0.0):
 
 # ================================================================== 3.3.1.1 Progressive waves
 S = "3.3.1.1"
-num("P33-101", S, r"A radio station broadcasts at \(98\text{ MHz}\). What is the wavelength of the waves? (\(c = 3.00 \times 10^8\text{ m s}^{-1}\))",
+num("P33-101", S, r"A radio station broadcasts at \(98\text{ MHz}\). What is the wavelength of the waves?",
     [3.06, 30.6, 3060, 2.94e16], c0 / 98e6, 3, U["m"],
     [None, "used 9.8 MHz", "used kHz instead of MHz", "multiplied c by f"],
     r"\(\lambda = c/f = 3.00 \times 10^8 / 98 \times 10^6 = 3.06\text{ m}\).", diff=1,
@@ -377,7 +377,7 @@ assert 2 * 700 > 3 * 400 and 1 * 700 < 2 * 400
 
 # ================================================================== 3.3.2.3 Refraction at a plane surface
 S = "3.3.2.3"
-num("P33-601", S, r"Light travels at \(2.0 \times 10^8\text{ m s}^{-1}\) in a glass. What is the refractive index of the glass? (\(c = 3.00 \times 10^8\text{ m s}^{-1}\))",
+num("P33-601", S, r"Light travels at \(2.0 \times 10^8\text{ m s}^{-1}\) in a glass. What is the refractive index of the glass?",
     [0.67, 1.5, 2.0, 6.0e16], c0 / 2.0e8, 2, "",
     ["inverted the ratio", None, "took n as the speed in units of 10⁸", "multiplied the speeds"],
     r"\(n = c/c_s = 3.00 \times 10^8 / 2.0 \times 10^8 = 1.5\).", diff=1,

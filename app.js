@@ -79,6 +79,7 @@
   // ------------------------------------------------------------- home
   function chrome(inSession) {
     document.getElementById("session-bar").hidden = !inSession;
+    if (!inSession && window.PhysTools) PhysTools.show(false);
     document.getElementById("tabs").hidden = inSession;
     document.getElementById("foot").hidden = inSession;
     document.querySelectorAll("#tabs [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === (S.tab || "esat")));
@@ -333,6 +334,7 @@
     chrome(true);
     const q = byId[c.qs[c.i]];
     const order = c.order[q.id];
+    if (window.PhysTools) PhysTools.show(isPhys(q.id));
     const title = sessionTitle(c.kind, c.setId);
     document.getElementById("qcount").textContent = `${c.i + 1} / ${c.qs.length}`;
 

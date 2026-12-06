@@ -8,6 +8,7 @@ Two tabs: **ESAT** and **A-level Physics (AQA 7408)**.
 - "Mark as covered in class" focuses *Suggested next* on taught topics; a self-rated confidence sits alongside the score.
 - Sections with questions: 3.1 Measurements and their errors, 3.3 Waves, 3.4 Mechanics and materials, 3.5 Electricity (358 questions).
 - Questions: `tools/physics_questions.py` (3.4), with `tools/pq_31.py`, `pq_33.py`, `pq_35.py` and `pq_hard.py` (spec in `tools/physics_spec.py`). The build recomputes every numerical answer, checks each wrong option against a named mistake, and writes `physics-questions.js` and `physics-spec.js`. Difficulty ratings (1 warm-up, 2 exam level, 3 challenging) come from an independent review in `tools/physics_difficulty.json`.
+- During physics sessions, **Data booklet** opens the constants and equations from the AQA data and formulae booklet (for the sections practised), and **Calculator** opens a small scientific calculator (degrees; `tools.js`). Neither appears in ESAT sessions, which allow neither.
 - "Report a problem" on each reviewed question saves a note that is included in the progress export.
 
 ```

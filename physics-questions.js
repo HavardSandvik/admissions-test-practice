@@ -4530,7 +4530,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.3.1.1"
   ],
-  "q": "A radio station broadcasts at \\(98\\text{ MHz}\\). What is the wavelength of the waves? (\\(c = 3.00 \\times 10^8\\text{ m s}^{-1}\\))",
+  "q": "A radio station broadcasts at \\(98\\text{ MHz}\\). What is the wavelength of the waves?",
   "options": [
    "\\(3.06\\text{ m}\\)",
    "\\(30.6\\text{ m}\\)",
@@ -6270,7 +6270,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.3.2.3"
   ],
-  "q": "Light travels at \\(2.0 \\times 10^8\\text{ m s}^{-1}\\) in a glass. What is the refractive index of the glass? (\\(c = 3.00 \\times 10^8\\text{ m s}^{-1}\\))",
+  "q": "Light travels at \\(2.0 \\times 10^8\\text{ m s}^{-1}\\) in a glass. What is the refractive index of the glass?",
   "options": [
    "\\(0.67\\)",
    "\\(1.5\\)",
@@ -6647,7 +6647,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.5.1.1"
   ],
-  "q": "A current of \\(3.2\\text{ mA}\\) flows for \\(5.0\\text{ s}\\). How many electrons pass a point in the circuit? (\\(e = 1.60 \\times 10^{-19}\\text{ C}\\))",
+  "q": "A current of \\(3.2\\text{ mA}\\) flows for \\(5.0\\text{ s}\\). How many electrons pass a point in the circuit?",
   "options": [
    "\\(2.6 \\times 10^{-21}\\)",
    "\\(1.0 \\times 10^{14}\\)",
@@ -6705,7 +6705,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.5.1.1"
   ],
-  "q": "How much energy does one electron gain when it moves through a potential difference of \\(12\\text{ V}\\)? (\\(e = 1.60 \\times 10^{-19}\\text{ C}\\))",
+  "q": "How much energy does one electron gain when it moves through a potential difference of \\(12\\text{ V}\\)?",
   "options": [
    "\\(1.3 \\times 10^{-20}\\text{ J}\\)",
    "\\(1.9 \\times 10^{-18}\\text{ J}\\)",
@@ -6879,7 +6879,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.5.1.1"
   ],
-  "q": "A \\(9.0\\text{ V}\\) battery transfers \\(540\\text{ J}\\) of energy to a circuit. How many electrons pass through the battery? (Ignore internal resistance; \\(e = 1.60 \\times 10^{-19}\\text{ C}\\))",
+  "q": "A \\(9.0\\text{ V}\\) battery transfers \\(540\\text{ J}\\) of energy to a circuit. How many electrons pass through the battery? (Ignore internal resistance.)",
   "options": [
    "\\(9.6 \\times 10^{-18}\\)",
    "\\(3.8 \\times 10^{17}\\)",
@@ -8939,7 +8939,7 @@ window.PHYS_QUESTIONS = [
   "spec": [
    "3.1.3"
   ],
-  "q": "A phone charges for one hour with a current of about \\(1\\text{ A}\\). What is the order of magnitude of the number of electrons that flow through the cable? (\\(e = 1.60 \\times 10^{-19}\\text{ C}\\))",
+  "q": "A phone charges for one hour with a current of about \\(1\\text{ A}\\). What is the order of magnitude of the number of electrons that flow through the cable?",
   "options": [
    "\\(10^{16}\\)",
    "\\(10^{18}\\)",

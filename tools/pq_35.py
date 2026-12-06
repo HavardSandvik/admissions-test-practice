@@ -25,7 +25,7 @@ num("P35-101", S, r"A current of \(0.25\text{ A}\) flows for \(2.0\text{ minutes
     wrongvals={0: 0.25 * 2, 1: 2 / 0.25, 3: 120 / 0.25})
 
 n2 = 3.2e-3 * 5.0 / e_
-num("P35-102", S, r"A current of \(3.2\text{ mA}\) flows for \(5.0\text{ s}\). How many electrons pass a point in the circuit? (\(e = 1.60 \times 10^{-19}\text{ C}\))",
+num("P35-102", S, r"A current of \(3.2\text{ mA}\) flows for \(5.0\text{ s}\). How many electrons pass a point in the circuit?",
     [2.6e-21, 1.0e14, 1.0e17, 1.0e20], n2, 2, "",
     ["multiplied the charge by e instead of dividing", "used micro instead of milli", None, "ignored the milli prefix"],
     r"\(Q = It = 3.2 \times 10^{-3} \times 5.0 = 1.6 \times 10^{-2}\text{ C}\). \(N = Q/e = 1.0 \times 10^{17}\).", diff=2,
@@ -37,7 +37,7 @@ num("P35-103", S, r"A component transfers \(9.0\text{ J}\) of energy when \(1.5\
     r"\(V = W/Q = 9.0/1.5 = 6.0\text{ V}\).", kind="recall", diff=1,
     wrongvals={0: 1.5 / 9.0, 2: 10.5, 3: 13.5})
 
-num("P35-104", S, r"How much energy does one electron gain when it moves through a potential difference of \(12\text{ V}\)? (\(e = 1.60 \times 10^{-19}\text{ C}\))",
+num("P35-104", S, r"How much energy does one electron gain when it moves through a potential difference of \(12\text{ V}\)?",
     [1.3e-20, 1.9e-18, 12, 7.5e19], 12 * e_, 2, U["J"],
     ["divided e by V", None, "gave the energy in eV but labelled it in joules", "divided V by e"],
     r"\(W = QV = 1.60 \times 10^{-19} \times 12 = 1.9 \times 10^{-18}\text{ J}\) (that is, 12 eV).", diff=2,
@@ -76,7 +76,7 @@ num("P35-109", S, r"How much charge flows through a lamp rated at \(60\text{ W},
     wrongvals={0: 60 / 230, 1: 230 / 60, 3: 60 * 230 / 60})
 
 n10 = (540 / 9.0) / e_
-num("P35-110", S, r"A \(9.0\text{ V}\) battery transfers \(540\text{ J}\) of energy to a circuit. How many electrons pass through the battery? (Ignore internal resistance; \(e = 1.60 \times 10^{-19}\text{ C}\))",
+num("P35-110", S, r"A \(9.0\text{ V}\) battery transfers \(540\text{ J}\) of energy to a circuit. How many electrons pass through the battery? (Ignore internal resistance.)",
     [9.6e-18, 3.8e17, 3.8e20, 3.4e21], n10, 2, "",
     ["multiplied the charge by e", "power-of-ten slip in e", None, "used W/e instead of Q/e"],
     r"\(Q = W/V = 540/9.0 = 60\text{ C}\). \(N = Q/e = 60/1.60 \times 10^{-19} = 3.8 \times 10^{20}\).", diff=3,
