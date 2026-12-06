@@ -187,21 +187,47 @@
 
   // ------------------------------------------------------------- A-level Physics
   const RAG_LABEL = { green: "Secure", amber: "Getting there", red: "Needs work", grey: "Not enough data" };
+  const ragLabel = st => st.rag === "amber" && st.why ? "Nearly secure" : RAG_LABEL[st.rag];
+  // Rating rules. Green needs a high recent score on enough different questions, a strong record on exam-level
+  // questions, and recent practice; warm-ups alone can only reach amber.
+  const RULE = { minRated: 4, minGreen: 8, green: 0.8, amber: 0.5, exMin: 4, exAcc: 0.75, exWindow: 6, fadeDays: 28, freshMin: 4, freshAcc: 0.75 };
   function subStats(id) {
     const qs = PQ.filter(q => q.spec.includes(id));
     const ev = [];
-    qs.forEach(q => (S.phys.hist[q.id] || []).forEach(e => ev.push(e)));
+    qs.forEach(q => (S.phys.hist[q.id] || []).forEach(e => ev.push({ id: q.id, t: e.t, c: e.c, ex: (q.diff || 1) >= 2 })));
     ev.sort((a, b) => b.t - a.t);
     let w = 0, c = 0;
     ev.slice(0, 12).forEach((e, k) => { const wt = Math.pow(0.85, k); w += wt; c += wt * e.c; });
     const acc = w ? c / w : null;
-    const rag = ev.length < 4 ? "grey" : acc >= 0.75 ? "green" : acc >= 0.5 ? "amber" : "red";
-    return { qs: qs.length, n: ev.length, acc, rag, last: ev.length ? ev[0].t : null };
+    const distinct = new Set(ev.map(e => e.id)).size;
+    // exam level: the latest attempt at each different exam-level question, most recent first
+    const seen = new Set(), ex = [];
+    for (const e of ev) if (e.ex && !seen.has(e.id)) { seen.add(e.id); ex.push(e); }
+    const exRecent = ex.slice(0, RULE.exWindow);
+    const exAvail = qs.filter(q => (q.diff || 1) >= 2).length;
+    const exNeed = Math.min(RULE.exMin, Math.max(3, exAvail));
+    const exAcc = exRecent.length ? exRecent.filter(e => e.c).length / exRecent.length : null;
+    const now = Date.now(), last = ev.length ? ev[0].t : null;
+    const fresh = ev.filter(e => now - e.t <= RULE.fadeDays * 864e5);
+    const freshOk = fresh.length >= RULE.freshMin && fresh.filter(e => e.c).length / fresh.length >= RULE.freshAcc;
+    let rag, why = "";
+    if (ev.length < RULE.minRated) rag = "grey";
+    else if (acc < RULE.amber) rag = "red";
+    else if (acc < RULE.green) rag = "amber";
+    else if (distinct < RULE.minGreen) { const k = RULE.minGreen - distinct; rag = "amber"; why = `Looking good: ${k} more different question${k > 1 ? "s" : ""} to confirm`; }
+    else if (exRecent.length < exNeed || exAcc < RULE.exAcc) {
+      rag = "amber";
+      why = !exRecent.length ? "Strong on warm-ups: now try some exam-style questions"
+        : `${exRecent.filter(e => e.c).length} of your last ${exRecent.length} exam-style questions right`;
+    }
+    else if (!freshOk) { rag = "amber"; why = fresh.length ? "Practise a little more to confirm it's still secure" : `Not practised for ${RULE.fadeDays / 7} weeks`; }
+    else rag = "green";
+    return { qs: qs.length, n: ev.length, acc, rag, why, exN: exRecent.length, exAcc, last };
   }
   function visibleSections() {
     return SPEC.filter(sec => sec.option ? (S.phys.years !== "12" && S.phys.option === sec.id) : (sec.year === 12 || S.phys.years !== "12"));
   }
-  // Weakest first among covered topics that have questions: red, amber, not enough data, then greens not practised for 3 weeks.
+  // Weakest first among covered topics that have questions: red, amber, not enough data, nearly secure, then greens about to fade.
   function suggested() {
     const subs = [];
     visibleSections().forEach(sec => sec.subs.forEach(s => {
@@ -210,14 +236,14 @@
     }));
     const anyCovered = subs.some(s => s.covered);
     const pool = anyCovered ? subs.filter(s => s.covered) : subs;
-    const stale = s => s.last && Date.now() - s.last > 21 * 864e5;
-    const rank = s => s.rag === "red" ? 0 : s.rag === "amber" ? 1 : s.rag === "grey" ? 2 : stale(s) ? 3 : 4;
+    const stale = s => s.last && Date.now() - s.last > (RULE.fadeDays - 7) * 864e5;
+    const rank = s => s.rag === "red" ? 0 : s.rag === "amber" && !s.why ? 1 : s.rag === "grey" ? 2 : s.rag === "amber" ? 2.5 : stale(s) ? 3 : 4;
     return pool.sort((a, b) => rank(a) - rank(b) || (a.acc ?? 1) - (b.acc ?? 1) || (a.last || 0) - (b.last || 0));
   }
   function tileLine(st) {
     if (!st.qs) return "Questions coming soon";
     if (!st.n) return `Not started · ${st.qs} questions`;
-    return `${Math.round(st.acc * 100)}% recently · ${st.n} answered`;
+    return `${Math.round(st.acc * 100)}% recently · ${st.n} answered${st.why ? ` · ${st.why}` : ""}`;
   }
   function physHome() {
     const secs = visibleSections();
@@ -227,8 +253,8 @@
     const sug = suggested().slice(0, 3);
 
     let h = `<h1>A-level Physics</h1>
-      <p class="lede">AQA specification (7408). Practise by topic in 15-minute sessions of up to ${SESSION_SIZE} multiple-choice questions. Calculator allowed; use \\(g = 9.81\\text{ N kg}^{-1}\\).
-      Each topic turns <b>green</b>, <b>amber</b> or <b>red</b> from your recent answers once you've answered at least 4 questions on it.</p>`;
+      <p class="lede">AQA specification (7408). Practise by topic in 15-minute sessions of up to ${SESSION_SIZE} multiple-choice questions. The data booklet and a calculator are available in each session.
+      Each topic turns <b>green</b>, <b>amber</b> or <b>red</b> from your recent answers once you've answered at least ${RULE.minRated} questions on it. Green needs ${Math.round(RULE.green * 100)}% or more on at least ${RULE.minGreen} different questions, including exam-style ones, and fades back to amber after ${RULE.fadeDays / 7} weeks without practice.</p>`;
     h += inProgressCard();
     h += `<div class="stats">
       <div class="stat"><b>${covered}/${total}</b><span>topics covered in class</span></div>
@@ -244,7 +270,7 @@
         <button class="chip ${S.phys.years !== "12" ? "on" : ""}" data-act="years" data-v="all">Year 12 and 13</button>
       </div>
       ${S.phys.years !== "12" ? `<div class="small" style="margin:2px 0 6px">Option topic (your school takes one)</div><div class="chips">${SPEC.filter(x => x.option).map(x => `<button class="chip ${S.phys.option === x.id ? "on" : ""}" data-act="option" data-v="${x.id}">${x.id} ${x.title}</button>`).join("")}</div>` : ""}
-      <div class="legend"><span><i class="sw green"></i>Secure (75%+)</span><span><i class="sw amber"></i>Getting there (50–75%)</span><span><i class="sw red"></i>Needs work (under 50%)</span><span><i class="sw grey"></i>Not enough data</span><span><i class="tick">✓</i>Covered in class</span></div></div>`;
+      <div class="legend"><span><i class="sw green"></i>Secure (80%+, including exam level)</span><span><i class="sw amber"></i>Getting there (50–80%, or not yet confirmed)</span><span><i class="sw red"></i>Needs work (under 50%)</span><span><i class="sw grey"></i>Not enough data</span><span><i class="tick">✓</i>Covered in class</span></div></div>`;
 
     for (const sec of secs) {
       const nq = PQ.filter(q => q.spec.some(s => s.startsWith(sec.id + "."))).length;
@@ -274,8 +300,9 @@
     let h = `<button class="linkish back" data-act="home">← All topics</button>
       <div class="card"><div class="small">${s.section.id} ${esc(s.section.title)}</div>
       <h1 style="margin-top:2px">${s.id} ${esc(s.title)}</h1>
-      <div class="ragline"><span class="pill ${st.rag}">${RAG_LABEL[st.rag]}</span>
-        <span class="small">${st.n ? `${Math.round(st.acc * 100)}% on recent answers (newer answers count more) · ${right}/${total} correct overall` : "Not practised yet"}${st.n && st.n < 4 ? ` · ${4 - st.n} more answer${4 - st.n > 1 ? "s" : ""} for a rating` : ""}</span></div>
+      <div class="ragline"><span class="pill ${st.rag}">${ragLabel(st)}</span>
+        <span class="small">${st.n ? `${Math.round(st.acc * 100)}% on recent answers (newer answers count more) · ${right}/${total} correct overall` : "Not practised yet"}${st.n && st.n < RULE.minRated ? ` · ${RULE.minRated - st.n} more answer${RULE.minRated - st.n > 1 ? "s" : ""} for a rating` : ""}</span></div>
+      ${st.why ? `<p class="note" style="margin:8px 0 0">${esc(st.why)}. Green needs ${Math.round(RULE.green * 100)}%+ on at least ${RULE.minGreen} different questions, including exam-style ones, and practice in the last ${RULE.fadeDays / 7} weeks.</p>` : ""}
       <div class="btn-row" style="margin-top:14px">
         ${qs.length ? `<button class="btn" data-act="pstart" data-id="${id}">Practise (${Math.min(qs.length, SESSION_SIZE)} questions, 15 min)</button>` : `<span class="note">Questions for this topic are coming soon.</span>`}
         <button class="btn quiet ${S.phys.covered[id] ? "on" : ""}" data-act="covered" data-id="${id}">${S.phys.covered[id] ? "✓ Covered in class" : "Mark as covered in class"}</button>
@@ -383,10 +410,15 @@
     const used = Math.min(SESSION_SECONDS, Math.round((Date.now() - c.start) / 1000));
     const attempt = { date: today(), kind: c.kind, setId: c.setId, items, score, used, timeUp: !!timeUp, order: c.order };
     S.attempts.push(attempt);
+    const tEnd = Date.now();
+    items.forEach((it, k) => {
+      // one millisecond apart, in session order, so later questions count as newer
+      if (it.chosen == null || !isPhys(it.id)) return;
+      (S.phys.hist[it.id] = S.phys.hist[it.id] || []).push({ t: tEnd - (items.length - 1 - k), c: it.correct ? 1 : 0 });
+    });
     for (const it of items) {
       if (it.chosen == null) continue; // unanswered doesn't count towards topic stats
       if (isPhys(it.id)) {
-        (S.phys.hist[it.id] = S.phys.hist[it.id] || []).push({ t: Date.now(), c: it.correct ? 1 : 0 });
         continue;
       }
       const r = S.q[it.id] || (S.q[it.id] = { seen: 0, correct: 0 });
