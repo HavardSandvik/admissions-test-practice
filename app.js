@@ -9,6 +9,8 @@
     { id: "bio", name: "Biology" },
   ];
   const SESSION_SECONDS = 15 * 60;
+  const UNTIMED_SECONDS = 3 * 3600; // an untimed session still closes after 3 hours
+  const PACE = SESSION_SECONDS / 10; // exam pace in seconds per question (10 questions in 15 minutes)
   const SESSION_SIZE = 10;
   const KEY = "esat-practice-v1";
   const LETTERS = "ABCDEFGH";
@@ -96,6 +98,11 @@
         <div class="btn-row"><button class="btn" data-act="resume">Resume</button>
         <button class="btn quiet" data-act="abandon">Discard</button></div></div>`;
   }
+  function timerCard() {
+    const hidden = S.timer === "hidden";
+    return `<div class="card"><div class="card-head"><h2>Clock</h2><span class="small">${hidden ? "No countdown and no time limit. The time each question takes is still recorded." : "A 15-minute countdown at exam pace."}</span></div>
+      <div class="chips"><button class="chip ${hidden ? "" : "on"}" data-act="timer" data-v="countdown">Show countdown</button><button class="chip ${hidden ? "on" : ""}" data-act="timer" data-v="hidden">Hide the clock</button></div></div>`;
+  }
   function backupCard() {
     const n = (S.reports || []).length;
     return `<div class="card"><div class="card-head"><h2>Backup</h2><span class="small">Covers ESAT and A-level progress</span></div>
@@ -157,6 +164,7 @@
       <button class="btn ghost" data-act="mix">Start a 15-minute mix</button></div>`;
 
     h += topicTable();
+    h += timerCard();
     h += backupCard();
 
     $app.innerHTML = h;
@@ -190,11 +198,12 @@
   const ragLabel = st => st.rag === "amber" && st.why ? "Nearly secure" : RAG_LABEL[st.rag];
   // Rating rules. Green needs a high recent score on enough different questions, a strong record on exam-level
   // questions, and recent practice; warm-ups alone can only reach amber.
-  const RULE = { minRated: 4, minGreen: 8, green: 0.8, amber: 0.5, exMin: 4, exAcc: 0.75, exWindow: 6, fadeDays: 28, freshMin: 4, freshAcc: 0.75 };
+  const RULE = { minRated: 4, minGreen: 8, green: 0.8, amber: 0.5, exMin: 4, exAcc: 0.75, exWindow: 6, fadeDays: 28, freshMin: 4, freshAcc: 0.75, slow: 4 / 3 };
+  const fmtSec = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min` + (s % 60 ? ` ${Math.round(s % 60)} s` : "");
   function subStats(id) {
     const qs = PQ.filter(q => q.spec.includes(id));
     const ev = [];
-    qs.forEach(q => (S.phys.hist[q.id] || []).forEach(e => ev.push({ id: q.id, t: e.t, c: e.c, ex: (q.diff || 1) >= 2 })));
+    qs.forEach(q => (S.phys.hist[q.id] || []).forEach(e => ev.push({ id: q.id, t: e.t, c: e.c, s: e.s, ex: (q.diff || 1) >= 2 })));
     ev.sort((a, b) => b.t - a.t);
     let w = 0, c = 0;
     ev.slice(0, 12).forEach((e, k) => { const wt = Math.pow(0.85, k); w += wt; c += wt * e.c; });
@@ -207,6 +216,9 @@
     const exAvail = qs.filter(q => (q.diff || 1) >= 2).length;
     const exNeed = Math.min(RULE.exMin, Math.max(3, exAvail));
     const exAcc = exRecent.length ? exRecent.filter(e => e.c).length / exRecent.length : null;
+    // pace: median time on the recent exam-level questions that have a recorded time
+    const times = exRecent.filter(e => e.s).map(e => e.s).sort((a, b) => a - b);
+    const pace = times.length >= 3 ? times[Math.floor((times.length - 1) / 2)] : null;
     const now = Date.now(), last = ev.length ? ev[0].t : null;
     const fresh = ev.filter(e => now - e.t <= RULE.fadeDays * 864e5);
     const freshOk = fresh.length >= RULE.freshMin && fresh.filter(e => e.c).length / fresh.length >= RULE.freshAcc;
@@ -220,9 +232,10 @@
       why = !exRecent.length ? "Strong on warm-ups: now try some exam-style questions"
         : `${exRecent.filter(e => e.c).length} of your last ${exRecent.length} exam-style questions right`;
     }
+    else if (pace != null && pace > RULE.slow * PACE) { rag = "amber"; why = `Accurate, but about ${fmtSec(pace)} per exam-style question: aim for ${fmtSec(PACE)}`; }
     else if (!freshOk) { rag = "amber"; why = fresh.length ? "Practise a little more to confirm it's still secure" : `Not practised for ${RULE.fadeDays / 7} weeks`; }
     else rag = "green";
-    return { qs: qs.length, n: ev.length, acc, rag, why, exN: exRecent.length, exAcc, last };
+    return { qs: qs.length, n: ev.length, acc, rag, why, exN: exRecent.length, exAcc, pace, last };
   }
   function visibleSections() {
     return SPEC.filter(sec => sec.option ? (S.phys.years !== "12" && S.phys.option === sec.id) : (sec.year === 12 || S.phys.years !== "12"));
@@ -254,7 +267,7 @@
 
     let h = `<h1>A-level Physics</h1>
       <p class="lede">AQA specification (7408). Practise by topic in 15-minute sessions of up to ${SESSION_SIZE} multiple-choice questions. The data booklet and a calculator are available in each session.
-      Each topic turns <b>green</b>, <b>amber</b> or <b>red</b> from your recent answers once you've answered at least ${RULE.minRated} questions on it. Green needs ${Math.round(RULE.green * 100)}% or more on at least ${RULE.minGreen} different questions, including exam-style ones, and fades back to amber after ${RULE.fadeDays / 7} weeks without practice.</p>`;
+      Each topic turns <b>green</b>, <b>amber</b> or <b>red</b> from your recent answers once you've answered at least ${RULE.minRated} questions on it. Green needs ${Math.round(RULE.green * 100)}% or more on at least ${RULE.minGreen} different questions, including exam-style ones, taking no more than about ${fmtSec(Math.round(RULE.slow * PACE))} on a typical exam-style question, and fades back to amber after ${RULE.fadeDays / 7} weeks without practice.</p>`;
     h += inProgressCard();
     h += `<div class="stats">
       <div class="stat"><b>${covered}/${total}</b><span>topics covered in class</span></div>
@@ -284,6 +297,7 @@
             <span class="ttitle">${esc(s.title)}</span><span class="tline">${tileLine(st)}</span></button>`;
         }).join("")}</div></div>`;
     }
+    h += timerCard();
     h += backupCard();
     $app.innerHTML = h;
     math($app);
@@ -302,7 +316,7 @@
       <h1 style="margin-top:2px">${s.id} ${esc(s.title)}</h1>
       <div class="ragline"><span class="pill ${st.rag}">${ragLabel(st)}</span>
         <span class="small">${st.n ? `${Math.round(st.acc * 100)}% on recent answers (newer answers count more) · ${right}/${total} correct overall` : "Not practised yet"}${st.n && st.n < RULE.minRated ? ` · ${RULE.minRated - st.n} more answer${RULE.minRated - st.n > 1 ? "s" : ""} for a rating` : ""}</span></div>
-      ${st.why ? `<p class="note" style="margin:8px 0 0">${esc(st.why)}. Green needs ${Math.round(RULE.green * 100)}%+ on at least ${RULE.minGreen} different questions, including exam-style ones, and practice in the last ${RULE.fadeDays / 7} weeks.</p>` : ""}
+      ${st.why ? `<p class="note" style="margin:8px 0 0">${esc(st.why)}. Green needs ${Math.round(RULE.green * 100)}%+ on at least ${RULE.minGreen} different questions, including exam-style ones at no more than about ${fmtSec(Math.round(RULE.slow * PACE))} each, and practice in the last ${RULE.fadeDays / 7} weeks.</p>` : ""}
       <div class="btn-row" style="margin-top:14px">
         ${qs.length ? `<button class="btn" data-act="pstart" data-id="${id}">Practise (${Math.min(qs.length, SESSION_SIZE)} questions, 15 min)</button>` : `<span class="note">Questions for this topic are coming soon.</span>`}
         <button class="btn quiet ${S.phys.covered[id] ? "on" : ""}" data-act="covered" data-id="${id}">${S.phys.covered[id] ? "✓ Covered in class" : "Mark as covered in class"}</button>
@@ -350,16 +364,29 @@
       qs,
       order: Object.fromEntries(qs.map(id => { const o = byId[id].options.map((_, i) => i); return [id, byId[id].fixed ? o : shuffle(o)]; })),
       answers: {}, flags: {}, i: 0,
-      start: Date.now(), end: Date.now() + SESSION_SECONDS * 1000,
+      start: Date.now(), end: Date.now() + (S.timer === "hidden" ? UNTIMED_SECONDS : SESSION_SECONDS) * 1000,
+      untimed: S.timer === "hidden", spent: {},
     };
     save();
     session();
   }
 
+  // Time spent on each question: counted while it is on screen and the page is visible, at most 10 minutes per visit.
+  function flushTime(c) {
+    if (!c || !c.shownId || !c.shownAt) return;
+    c.spent = c.spent || {};
+    c.spent[c.shownId] = (c.spent[c.shownId] || 0) + Math.min(Date.now() - c.shownAt, 600e3);
+    c.shownAt = null;
+  }
+  document.addEventListener("visibilitychange", () => {
+    const c = S.current; if (!c || document.getElementById("session-bar").hidden) return;
+    if (document.hidden) flushTime(c); else if (c.shownId) c.shownAt = Date.now();
+  });
   function session() {
     const c = S.current; if (!c) return home();
     chrome(true);
     const q = byId[c.qs[c.i]];
+    flushTime(c); c.shownId = q.id; c.shownAt = Date.now();
     const order = c.order[q.id];
     if (window.PhysTools) PhysTools.show(isPhys(q.id));
     const title = sessionTitle(c.kind, c.setId);
@@ -394,6 +421,7 @@
     const c = S.current; if (!c) return stopTimer();
     const left = Math.max(0, Math.ceil((c.end - Date.now()) / 1000));
     const el = document.getElementById("timer");
+    el.hidden = !!c.untimed;
     el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     el.classList.toggle("low", left <= 120);
     if (left <= 0) finish(true);
@@ -407,14 +435,16 @@
       return { id, chosen, correct: chosen === byId[id].answer };
     });
     const score = items.filter(i => i.correct).length;
-    const used = Math.min(SESSION_SECONDS, Math.round((Date.now() - c.start) / 1000));
-    const attempt = { date: today(), kind: c.kind, setId: c.setId, items, score, used, timeUp: !!timeUp, order: c.order };
+    flushTime(c);
+    const used = Math.min(c.untimed ? UNTIMED_SECONDS : SESSION_SECONDS, Math.round((Date.now() - c.start) / 1000));
+    const attempt = { date: today(), kind: c.kind, setId: c.setId, items, score, used, timeUp: !!timeUp && !c.untimed, untimed: !!c.untimed, order: c.order };
     S.attempts.push(attempt);
     const tEnd = Date.now();
     items.forEach((it, k) => {
       // one millisecond apart, in session order, so later questions count as newer
       if (it.chosen == null || !isPhys(it.id)) return;
-      (S.phys.hist[it.id] = S.phys.hist[it.id] || []).push({ t: tEnd - (items.length - 1 - k), c: it.correct ? 1 : 0 });
+      const sec = Math.round(((c.spent || {})[it.id] || 0) / 1000);
+      (S.phys.hist[it.id] = S.phys.hist[it.id] || []).push(Object.assign({ t: tEnd - (items.length - 1 - k), c: it.correct ? 1 : 0 }, sec ? { s: sec } : {}));
     });
     for (const it of items) {
       if (it.chosen == null) continue; // unanswered doesn't count towards topic stats
@@ -448,7 +478,7 @@
     const mm = `${Math.floor(a.used / 60)}:${String(a.used % 60).padStart(2, "0")}`;
     let h = `<div class="card"><div class="small">${esc(title)}</div>
       <div class="score"><b>${a.score}/${a.items.length}</b>
-      <span class="small">${a.timeUp ? "Time ran out" : "Finished in " + mm} · ${a.items.filter(i => i.chosen == null).length} unanswered</span></div>
+      <span class="small">${a.timeUp ? "Time ran out" : (a.untimed ? "Untimed · took " : "Finished in ") + mm}${a.untimed && a.items.length ? ` (about ${Math.round(a.used / a.items.length)} s a question; exam pace is ${PACE} s)` : ""} · ${a.items.filter(i => i.chosen == null).length} unanswered</span></div>
       <div class="btn-row" style="margin-top:12px">
         <button class="btn" data-act="home">${a.kind && a.kind[0] === "p" ? "Back to topics" : "Back to sets"}</button>
         ${again}
@@ -489,6 +519,7 @@
       case "covered": { const id = b.dataset.id; S.phys.covered[id] = !S.phys.covered[id]; save(); subView(id); break; }
       case "conf": { const id = b.dataset.id; S.phys.conf[id] = S.phys.conf[id] === b.dataset.v ? null : b.dataset.v; save(); subView(id); break; }
       case "years": S.phys.years = b.dataset.v; save(); home(); break;
+      case "timer": S.timer = b.dataset.v === "hidden" ? "hidden" : "countdown"; save(); home(); break;
       case "option": S.phys.option = S.phys.option === b.dataset.v ? null : b.dataset.v; save(); home(); break;
       case "covall": { const sec = SPEC.find(x => x.id === b.dataset.id); const all = sec.subs.every(x => S.phys.covered[x.id]); sec.subs.forEach(x => { S.phys.covered[x.id] = !all; }); save(); home(); break; }
       case "report": {
