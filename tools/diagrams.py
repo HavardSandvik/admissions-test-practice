@@ -287,12 +287,146 @@ def hinged_beam(Llabel, W, load, ang, w=380, h=None, desc=""):
     b += dim(X0, X1, Y + 70, Llabel)
     return svg(w, int(Y + 90), b, desc)
 
-def mini_graph(segments, xlabel="t", ylabel="v", w=220, h=130, zero_mid=True):
+def mini_graph(segments, xlabel="t", ylabel="v", w=220, h=130, zero_mid=True, xmid=False):
+    """xmid=True puts the vertical axis in the middle, for graphs with negative x (e.g. I-V characteristics)."""
     L, T, R, B = 26, 10, 10, 20
     pw, ph = w - L - R, h - T - B
     ymid = T + ph / 2 if zero_mid else T + ph
-    b = ln(L, T, L, T + ph, "ax") + ln(L, ymid, L + pw, ymid, "ax") + tx(L - 8, T + 10, ylabel, "end", "tk") + tx(L + pw, ymid + 14, xlabel, "end", "tk") + tx(L - 6, ymid + 4, "0", "end", "tk")
+    x0 = L + pw / 2 if xmid else L
+    sx = pw / 2 if xmid else pw
+    b = ln(x0, T, x0, T + ph, "ax") + ln(L, ymid, L + pw, ymid, "ax") + tx(x0 - 8, T + 10, ylabel, "end", "tk") + tx(L + pw, ymid + 14, xlabel, "end", "tk") + (tx(x0 + 5, ymid + 13, "0", "start", "tk") if xmid else tx(x0 - 6, ymid + 4, "0", "end", "tk"))
     for seg in segments:
-        pts = " ".join(f"{L + pw * x:.1f},{ymid - (ph / 2 if zero_mid else ph) * y:.1f}" for x, y in seg)
+        pts = " ".join(f"{x0 + sx * x:.1f},{ymid - (ph / 2 if zero_mid else ph) * y:.1f}" for x, y in seg)
         b += f'<polyline points="{pts}" class="ln" fill="none"/>'
     return f'<svg class="fig mini" viewBox="0 0 {w} {h}" role="img">{b}</svg>'
+
+
+# ------------------------------------------------------------------ circuits (AQA symbols)
+def _comp(kind, x1, y1, x2, y2, label="", lpos=None):
+    """Component centred on the segment (x1,y1)-(x2,y2), which must be horizontal or vertical."""
+    horiz = abs(y2 - y1) < 1e-6
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    half = {"res": 20, "var": 20, "therm": 20, "ldr": 20, "cell": 5, "batt": 12, "lamp": 11, "A": 11, "V": 11,
+            "diode": 10, "switch": 14, "switchc": 14}[kind]
+    out = ""
+    if horiz:
+        a, b = (min(x1, x2), max(x1, x2))
+        out += ln(a, y1, cx - half, y1, "sd") + ln(cx + half, y1, b, y1, "sd")
+    else:
+        a, b = (min(y1, y2), max(y1, y2))
+        out += ln(x1, a, x1, cy - half, "sd") + ln(x1, cy + half, x1, b, "sd")
+    rot = 0 if horiz else 90
+    if kind == "diode" and ((horiz and x2 < x1) or (not horiz and y2 < y1)):
+        rot += 180  # a diode points from its first end to its second
+    g = f'<g transform="translate({cx:.1f},{cy:.1f}) rotate({rot})">'
+    if kind in ("res", "var", "therm", "ldr"):
+        g += '<rect x="-20" y="-7" width="40" height="14" class="bx"/>'
+        if kind == "var":
+            g += '<line x1="-16" y1="12" x2="16" y2="-12" class="ar" marker-end="MARK"/>'
+        if kind == "therm":
+            g += '<polyline points="-22,12 -14,12 14,-12" class="sd"/>'
+        if kind == "ldr":
+            g += '<circle r="17" class="sd"/><line x1="-26" y1="-26" x2="-14" y2="-16" class="ar" marker-end="MARK"/><line x1="-16" y1="-30" x2="-4" y2="-20" class="ar" marker-end="MARK"/>'
+    elif kind == "cell":
+        g += '<line x1="-5" y1="-14" x2="-5" y2="14" class="sd"/><line x1="5" y1="-7" x2="5" y2="7" class="thick"/>'
+    elif kind == "batt":
+        g += '<line x1="-12" y1="-14" x2="-12" y2="14" class="sd"/><line x1="-4" y1="-7" x2="-4" y2="7" class="thick"/><line x1="4" y1="-14" x2="4" y2="14" class="sd"/><line x1="12" y1="-7" x2="12" y2="7" class="thick"/><line x1="-4" y1="0" x2="4" y2="0" class="dm dash"/>'
+    elif kind == "lamp":
+        g += '<circle r="11" class="bx"/><line x1="-7.8" y1="-7.8" x2="7.8" y2="7.8" class="sd"/><line x1="-7.8" y1="7.8" x2="7.8" y2="-7.8" class="sd"/>'
+    elif kind in ("A", "V"):
+        g += f'<circle r="11" class="bx"/><text x="0" y="4.5" class="lb" text-anchor="middle" transform="rotate({-rot})">{kind}</text>'
+    elif kind == "diode":
+        g += '<polygon points="-10,-9 -10,9 8,0" class="pv"/><line x1="9" y1="-9" x2="9" y2="9" class="sd"/>'
+    elif kind == "switch":
+        g += '<circle cx="-14" cy="0" r="2.5" class="pvd"/><circle cx="14" cy="0" r="2.5" class="pvd"/><line x1="-14" y1="0" x2="12" y2="-12" class="sd"/>'
+    elif kind == "switchc":
+        g += '<circle cx="-14" cy="0" r="2.5" class="pvd"/><circle cx="14" cy="0" r="2.5" class="pvd"/><line x1="-14" y1="0" x2="14" y2="0" class="sd"/>'
+    g += "</g>"
+    out += g
+    if label:
+        if lpos:
+            out += tx(lpos[0], lpos[1], label)
+        elif horiz:
+            out += tx(cx, cy - (24 if kind not in ("ldr",) else 30), label)
+        else:
+            out += tx(cx + (26 if kind not in ("ldr",) else 32), cy + 4, label, "start")
+    return out
+
+def circuit(parts, w=380, h=220, desc=""):
+    """parts: ("wire", x1,y1,x2,y2) | (kind, x1,y1,x2,y2, label[, (lx,ly)]) | ("dot", x,y) | ("text", x,y,s) | ("arrow", x1,y1,x2,y2,label)"""
+    b = ""
+    for p in parts:
+        k = p[0]
+        if k == "wire":
+            b += ln(*p[1:5], "sd")
+        elif k == "dot":
+            b += f'<circle cx="{p[1]}" cy="{p[2]}" r="3.2" class="pvd"/>'
+        elif k == "text":
+            b += tx(p[1], p[2], p[3], p[4] if len(p) > 4 else "middle")
+        elif k == "arrow":
+            b += arrow(*p[1:5]) + (tx(p[5][0], p[5][1], p[6]) if len(p) > 6 else "")
+        else:
+            b += _comp(k, *p[1:5], *(p[5:6] or [""]), *(p[6:7] or [None]))
+    return svg(w, h, b, desc)
+
+# ------------------------------------------------------------------ waves and optics
+def wave_axes(L, T, pw, ph, xlabel, ylabel):
+    return (ln(L, T, L, T + ph, "ax") + ln(L, T + ph / 2, L + pw, T + ph / 2, "ax")
+            + tx(L + pw, T + ph / 2 + 16, xlabel, "end", "lbs") + tx(L - 6, T + 10, ylabel, "end", "lbs"))
+
+def stationary(loops, label_len="", points=(), w=380, h=150, desc=""):
+    """String fixed at both ends showing `loops` loops (envelope at two extremes). points: (x_fraction, label)."""
+    L, R, mid, A = 30, w - 30, h / 2 - 6, 34
+    pw = R - L
+    b = rect(L - 8, mid - 30, 8, 60, "pv") + rect(R, mid - 30, 8, 60, "pv")
+    for sgn in (1, -1):
+        pts = " ".join(f"{L + pw * k / 200:.1f},{mid - sgn * A * math.sin(math.pi * loops * k / 200):.1f}" for k in range(201))
+        b += f'<polyline points="{pts}" class="sd" fill="none"/>'
+    b += ln(L, mid, R, mid, "dm dash")
+    for xf, lab in points:
+        x = L + pw * xf
+        y = mid - A * math.sin(math.pi * loops * xf)
+        b += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" class="pvd"/>' + tx(x, y - 10 if y < mid else y + 18, lab)
+    if label_len:
+        b += dim(L, R, h - 16, label_len)
+    return svg(w, h, b, desc)
+
+def longitudinal(spacing_label, w=380, h=120, desc=""):
+    """Rows of vertical lines bunched into compressions; dimension between two compression centres."""
+    L, R, y1, y2 = 20, w - 20, 20, 76
+    lam = (R - L) / 3.2
+    b = ""
+    x = L
+    while x < R:
+        b += ln(x, y1, x, y2, "sd")
+        phase = 2 * math.pi * (x - L - lam * 0.25) / lam
+        x += 9 - 5.5 * math.cos(phase)
+    c1 = L + lam * 0.25; c2 = c1 + lam
+    b += tx(c1, y1 - 6, "C", cls="lbs") + tx(c2, y1 - 6, "C", cls="lbs")
+    b += dim(c1, c2, y2 + 22, spacing_label)
+    return svg(w, h, b, desc)
+
+def refraction(n_top, n_bot, i_deg, r_deg=None, tir=False, w=320, h=230, label_i="", label_r="", desc=""):
+    cx, cy = w / 2, h / 2
+    b = rect(0, cy, w, h - cy, "sl") + ln(0, cy, w, cy, "sd") + ln(cx, 14, cx, h - 14, "dm dash")
+    b += tx(10, 22, n_top, "start", "lbs") + tx(10, cy + 22, n_bot, "start", "lbs")
+    ia = radians(i_deg)
+    sx, sy = cx - 95 * sin(ia), cy - 95 * cos(ia)
+    b += arrow(sx, sy, cx - 2 * sin(ia), cy - 2 * cos(ia)) + arc(cx, cy, 30, 90, 90 + i_deg, label_i or f"{i_deg:g}°", 44)
+    if r_deg is not None and not tir:
+        ra = radians(r_deg)
+        b += arrow(cx, cy, cx + 95 * sin(ra), cy + 95 * cos(ra))
+    if tir:
+        b += arrow(cx, cy, cx + 95 * sin(ia), cy - 95 * cos(ia))
+    return svg(w, h, b, desc)
+
+def glass_block(i_deg, w=320, h=220, desc=""):
+    """Ray inside a block meeting the top surface at i_deg to the normal."""
+    x0, x1, y0, y1 = 30, w - 30, 70, 190
+    b = rect(x0, y0, x1 - x0, y1 - y0, "sl")
+    px, py = w / 2, y0
+    ia = radians(i_deg)
+    sx, sy = px - 110 * sin(ia), py + 110 * cos(ia)
+    b += arrow(sx, sy, px - 2 * sin(ia), py + 2 * cos(ia)) + ln(px, y0 - 50, px, y0 + 60, "dm dash")
+    b += arc(px, py, 34, 270 - i_deg, 270, f"{i_deg:g}°", 48) + tx(x1 - 6, y1 - 10, "glass", "end", "lbs") + tx(x1 - 6, y0 - 10, "air", "end", "lbs")
+    return svg(w, h, b, desc)

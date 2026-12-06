@@ -219,3 +219,5 @@ svg.mini { width: 100%; max-width: 220px; height: auto; display: block; margin: 
 svg.mini .ax { stroke: #5d6877; stroke-width: 1.2; } svg.mini .ln { fill: none; stroke: var(--navy); stroke-width: 2; } svg.mini .tk { font-size: 11px; fill: #5d6877; }
 .opt svg.mini { max-width: 200px; }
 .opt svg.mini { max-width: 260px; }
+svg.dg .thick { stroke: #1b2430; stroke-width: 4; }
+svg.dg .ax { stroke: #5d6877; stroke-width: 1.2; }

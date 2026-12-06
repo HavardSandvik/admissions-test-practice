@@ -6,7 +6,8 @@ Two tabs: **ESAT** and **A-level Physics (AQA 7408)**.
 
 - Organised by the AQA specification: every sub-topic gets a red/amber/green rating from recent answers (newer answers weigh more; at least 4 answers before a rating; green ≥ 75%, amber 50–75%, red < 50%).
 - "Mark as covered in class" focuses *Suggested next* on taught topics; a self-rated confidence sits alongside the score.
-- Questions: `tools/physics_questions.py` (spec in `tools/physics_spec.py`). The build recomputes every numerical answer, checks each wrong option against a named mistake, and writes `physics-questions.js` and `physics-spec.js`. Difficulty ratings (1 warm-up, 2 exam level, 3 challenging) come from an independent review in `tools/physics_difficulty.json`.
+- Sections with questions: 3.1 Measurements and their errors, 3.3 Waves, 3.4 Mechanics and materials, 3.5 Electricity (358 questions).
+- Questions: `tools/physics_questions.py` (3.4), with `tools/pq_31.py`, `pq_33.py`, `pq_35.py` and `pq_hard.py` (spec in `tools/physics_spec.py`). The build recomputes every numerical answer, checks each wrong option against a named mistake, and writes `physics-questions.js` and `physics-spec.js`. Difficulty ratings (1 warm-up, 2 exam level, 3 challenging) come from an independent review in `tools/physics_difficulty.json`.
 - "Report a problem" on each reviewed question saves a note that is included in the progress export.
 
 ```

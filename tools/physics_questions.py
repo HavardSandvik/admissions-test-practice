@@ -48,7 +48,7 @@ def _rounded(v, sig):
     q = Decimal(1).scaleb(e - sig + 1)
     return float(Decimal(repr(v)).quantize(q, rounding=ROUND_HALF_UP))
 
-def num(id, sub, q, values, correct, sig, unit, why, solution, kind="calc", diff=2):
+def num(id, sub, q, values, correct, sig, unit, why, solution, kind="calc", diff=2, wrongvals=None):
     """Numeric MCQ. `values` = the four option values in ascending order (SI).
     `correct` = value recomputed from the physics. `why` = mistake note per option (None for correct)."""
     assert values == sorted(values), f"{id}: options not ascending"
@@ -61,27 +61,34 @@ def num(id, sub, q, values, correct, sig, unit, why, solution, kind="calc", diff
         if i != a:
             assert abs(v - correct) > 0.03 * abs(correct), f"{id}: option {i} too close to answer"
     assert why[a] is None and all(why[i] for i in range(4) if i != a), f"{id}: why notes incomplete"
+    # each listed wrong option must really be what its named mistake gives
+    for i, v in (wrongvals or {}).items():
+        assert i != a and _rounded(v, sig) == rv[i], f"{id}: distractor {i} is {rv[i]} but its mistake gives {_rounded(v, sig)}"
     PQ.append(dict(id=id, spec=[sub], q=q, options=[fmt(v, sig, unit) for v in values],
                    answer=a, why=why, solution=solution, kind=kind, diff=diff, numeric=True))
 
-def txt(id, sub, q, options, answer, why, solution, kind="concept", diff=2):
+def txt(id, sub, q, options, answer, why, solution, kind="concept", diff=2, ordered=False):
     a = "ABCD".index(answer)
     assert len(options) == 4 and len(set(options)) == 4, id
     assert why[a] is None and all(why[i] for i in range(4) if i != a), f"{id}: why notes incomplete"
     PQ.append(dict(id=id, spec=[sub], q=q, options=options, answer=a, why=why,
-                   solution=solution, kind=kind, diff=diff))
+                   solution=solution, kind=kind, diff=diff, ordered=ordered))
 
 # ------------------------------------------------------------------ simple SVG graphs
-def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, dashed=(), labels=(), points=()):
+def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, dashed=(), labels=(), points=(), ymin=0, ebars=(), xmin=0):
     """segments: list of polylines [(x,y),...] in data units. Returns inline SVG."""
     L, B, R, T = 52, 40, 16, 14
     pw, ph = w - L - R, h - B - T
-    X = lambda x: L + pw * x / xmax
-    Y = lambda y: T + ph * (1 - y / ymax)
+    X = lambda x: L + pw * (x - xmin) / (xmax - xmin)
+    Y = lambda y: T + ph * (1 - (y - ymin) / (ymax - ymin))
     desc = "; ".join(" → ".join(f"({x:g}, {y:g})" for x, y in seg) for seg in segments)
+    if labels:
+        desc += ". Labels: " + ", ".join(f"'{t}' at ({x:g}, {y:g})" for x, y, t in labels)
+    if points:
+        desc += ". Marked points: " + ", ".join(f"({p[0]:g}, {p[1]:g})" + (f" '{p[2]}'" if len(p) > 2 else "") for p in points)
     out = [f'<svg class="fig" viewBox="0 0 {w} {h}" style="max-width:{w}px" role="img" aria-label="{ylabel} against {xlabel}">',
            f'<desc>Graph of {ylabel} (y) against {xlabel} (x), straight lines joining: {desc}</desc>',
-           f'<line x1="{L}" y1="{T+ph}" x2="{L+pw}" y2="{T+ph}" class="ax"/>',
+           f'<line x1="{L}" y1="{Y(max(ymin, 0)):.1f}" x2="{L+pw}" y2="{Y(max(ymin, 0)):.1f}" class="ax"/>',
            f'<line x1="{L}" y1="{T}" x2="{L}" y2="{T+ph}" class="ax"/>']
     for t in xticks:
         out.append(f'<line x1="{X(t):.1f}" y1="{T+ph}" x2="{X(t):.1f}" y2="{T+ph+4}" class="ax"/>'
@@ -97,6 +104,8 @@ def graph(segments, xlabel, ylabel, xmax, ymax, xticks, yticks, w=360, h=230, da
         out.append(f'<polyline points="{pts}" class="{cls}"/>')
     for x, y, t in labels:
         out.append(f'<text x="{X(x):.1f}" y="{Y(y):.1f}" class="lb" text-anchor="middle">{t}</text>')
+    for x, y, dy in ebars:
+        out.append(f'<path d="M{X(x):.1f},{Y(y-dy):.1f} L{X(x):.1f},{Y(y+dy):.1f} M{X(x)-4:.1f},{Y(y-dy):.1f} L{X(x)+4:.1f},{Y(y-dy):.1f} M{X(x)-4:.1f},{Y(y+dy):.1f} L{X(x)+4:.1f},{Y(y+dy):.1f}" class="pt"/>')
     for x, y in points:
         out.append(f'<path d="M{X(x)-4:.1f},{Y(y)-4:.1f} L{X(x)+4:.1f},{Y(y)+4:.1f} M{X(x)-4:.1f},{Y(y)+4:.1f} L{X(x)+4:.1f},{Y(y)-4:.1f}" class="pt"/>')
     out.append(f'<text x="{L+pw/2:.1f}" y="{h-4}" class="lb" text-anchor="middle">{xlabel}</text>')
@@ -849,6 +858,12 @@ num("P34-1014", S, r"The breaking stress of a metal is \(5.0 \times 10^8\text{ P
     r"\(A = \pi (0.20 \times 10^{-3})^2 = 1.26 \times 10^{-7}\text{ m}^2\). \(F = \sigma A = 5.0 \times 10^8 \times 1.26 \times 10^{-7} = 62.8\text{ N}\).", diff=2)
 assert abs(5e8 * (0.4e-3) ** 2 - 80) < 1e-9
 
+# ------------------------------------------------------------------ other sections
+_here = os.path.dirname(os.path.abspath(__file__))
+for _f in ("pq_31.py", "pq_33.py", "pq_35.py", "pq_hard.py"):
+    if os.path.exists(os.path.join(_here, _f)):
+        exec(open(os.path.join(_here, _f)).read())
+
 # ------------------------------------------------------------------ answer-letter balance
 # Non-numeric options have no natural order, so move the key to spread A–D evenly.
 REORDER = {"P34-207": "D", "P34-405": "D", "P34-406": "D", "P34-605": "D", "P34-707": "D", "P34-805": "D",
@@ -924,9 +939,29 @@ for q in PQ:
         q["options"] = [_svgs[o] for o in q["options"]]
         q["graph_options"] = True
 
+# Spread keys evenly over A–D within each section by moving the key of unordered worded questions.
+def _autobalance(qs):
+    from collections import Counter
+    by_sec = {}
+    for q in qs:
+        by_sec.setdefault(q["id"][:3], []).append(q)
+    for sec, items in by_sec.items():
+        cnt = Counter(q["answer"] for q in items)
+        movable = [q for q in items if not q.get("numeric") and not q.get("ordered") and not q.get("graph_options")]
+        target = len(items) / 4
+        for q in movable:
+            over = cnt[q["answer"]] - target
+            low = min(range(4), key=lambda k: cnt[k])
+            if over > 0.5 and cnt[low] < target - 0.5:
+                t, a = low, q["answer"]
+                for k in ("options", "why"):
+                    q[k][t], q[k][a] = q[k][a], q[k][t]
+                cnt[a] -= 1; cnt[t] += 1; q["answer"] = t
+
 # ------------------------------------------------------------------ output
 def main():
     leaves = physics_spec.leaf_ids()
+    _autobalance([q for q in PQ if not q["id"].startswith("P34-")])
     # Difficulty 1–3 relative to AQA Paper 1/2 MCQs (2 = typical AQA), from the independent review.
     rated = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "physics_difficulty.json")))
     for q in PQ:
@@ -950,7 +985,8 @@ def main():
         f.write("window.PHYS_QUESTIONS = " + json.dumps(PQ, ensure_ascii=False, indent=1) + ";\n")
     print(len(PQ), "physics questions")
     print("by sub-topic:", dict(Counter(q["spec"][0] for q in PQ)))
-    print("answer letters:", dict(sorted(Counter("ABCD"[q["answer"]] for q in PQ).items())))
+    for sec in sorted({q["id"][:3] for q in PQ}):
+        print(sec, "answer letters:", dict(sorted(Counter("ABCD"[q["answer"]] for q in PQ if q["id"].startswith(sec)).items())), "difficulty:", dict(sorted(Counter(q["diff"] for q in PQ if q["id"].startswith(sec)).items())))
     print("kinds:", dict(Counter(q["kind"] for q in PQ)), "difficulty:", dict(Counter(q["diff"] for q in PQ)))
 
 if __name__ == "__main__":
